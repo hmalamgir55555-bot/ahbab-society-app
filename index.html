@@ -6,6 +6,7 @@
 <title>আহবাব বিজনেস সোসাইটি</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@300;400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Tiro+Bangla&display=swap');
   :root {
     --primary:#1a3a5c;--accent:#c8a96e;--accent-light:#f0e4c8;
     --bg:#f7f5f0;--card:#fff;--text:#1a1a2e;--muted:#6b7280;
@@ -227,6 +228,32 @@
     .backup-grid{grid-template-columns:1fr;}
     .info-grid,.profile-info-grid{grid-template-columns:1fr;}
   }
+
+  /* ===== হিসাবের খাতা লুক (স্টাইল স্তর) ===== */
+  :root{--primary:#1b2a4a;--accent:#b8862b;--accent-light:#f1e3c2;--bg:#f3ecdc;--border:#d9cdb2;--ink:#1b2a4a;--red:#b3261e;--paper:#fffdf6;}
+  body{background-color:var(--bg);background-image:repeating-linear-gradient(transparent 0 31px,rgba(27,42,74,.07) 31px 32px);}
+  body::before{content:'';position:fixed;top:0;bottom:0;left:14px;width:2px;background:rgba(179,38,30,.35);z-index:0;pointer-events:none;}
+  .login-title,.header h1,.section-title,.stat-value,.receipt-header h2,.modal-title,.mc-name,.my-stat-val,.p-stat-val,th{font-family:'Tiro Bangla','Hind Siliguri',serif;font-weight:400;}
+  .header{border-bottom:4px double var(--accent);}
+  .card,.stat-card,.member-card,.login-box,.modal{background:var(--paper);border:1px solid var(--border);border-radius:4px;box-shadow:3px 4px 0 rgba(27,42,74,.13);}
+  .stat-card{border-left:4px solid var(--red);}
+  .stat-value{color:var(--ink);letter-spacing:.3px;}
+  .section-title{border-bottom:2px dotted var(--accent);padding-bottom:6px;display:block;}
+  .btn,.login-btn{border-radius:4px;box-shadow:2px 2px 0 rgba(0,0,0,.28);transition:transform .08s,box-shadow .08s;}
+  .btn:active,.login-btn:active{transform:translate(2px,2px);box-shadow:0 0 0 rgba(0,0,0,.28);}
+  .nav-btn{border-radius:2px;}
+  .nav-btn.active{background:transparent;color:var(--ink);border-bottom:3px double var(--accent);box-shadow:none;}
+  .header-logo,.login-logo{border-radius:50%;border:3px double var(--ink);background:var(--accent);color:var(--ink);font-family:'Tiro Bangla',serif;box-shadow:inset 0 0 0 3px var(--accent-light);}
+  .mc-avatar{border:2px solid var(--accent);box-shadow:0 0 0 3px var(--accent-light);}
+  .modal{border:2px solid var(--ink);}
+  th{border-bottom:2px solid var(--ink)!important;color:var(--ink)!important;}
+  td{border-bottom:1px dotted var(--border)!important;}
+  .receipt-body,.receipt-header{border:2px dashed var(--border);}
+  .receipt-header{background:var(--ink);color:#fff;border-bottom:none;}
+  .receipt-total{border-top:2px double var(--ink);}
+  .receipt-stamp{font-family:'Tiro Bangla',serif;color:var(--red)!important;border:3px double var(--red)!important;border-radius:4px;transform:rotate(-8deg);opacity:.85;background:transparent!important;}
+  /* নিজের লোগো: logo.png থাকলে স্প্ল্যাশ, লগইন ও হেডারে বসবে; না থাকলে "আ" মোহর থাকবে */
+  html.has-logo .splash-logo,html.has-logo .login-logo:not(.key),html.has-logo .header-logo{background:url(logo.png) center/cover no-repeat!important;color:transparent!important;font-size:0!important;border-radius:50%;border:3px double var(--ink);box-shadow:none;}
 </style>
 <script src="https://meet.jit.si/external_api.js"></script>
 </head>
@@ -292,7 +319,7 @@
 <!-- FORGOT PASSWORD -->
 <div class="login-screen hidden" id="forgot-screen">
   <div class="login-box">
-    <div class="login-logo">🔑</div>
+    <div class="login-logo key">🔑</div>
     <div class="login-title">পাসওয়ার্ড রিকভারি</div>
     <div class="login-sub">আপনার ইমেইলে রিসেট লিংক পাঠানো হবে</div>
     <div class="login-input-wrap">
@@ -869,6 +896,7 @@
 
 <div class="toast" id="toast"></div>
 
+<script>(function(){var i=new Image();i.onload=function(){document.documentElement.classList.add('has-logo')};i.src='logo.png';})();</script>
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail, updatePassword, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
@@ -888,7 +916,7 @@
   const db = getFirestore(app);
 
   // ADMIN EMAILS - এখানে Admin এর ইমেইল যোগ করুন
-  const ADMIN_EMAILS = ['hmalamgir55555@gmail.com', 'sayedbintaj27@gmail.com', 'jafarsadikrafi@gmail.com', 'nomansiddique8688@gmail.com'];
+  const ADMIN_EMAILS = ['hmalamgir55555@gmail.com', 'sayedbintaj27@gmail.com', 'nomansiddique8688@gmail.com'];
   // সুপার অ্যাডমিন: শুধু এরাই অ্যাপ থেকে নতুন অ্যাডমিন যোগ/বাদ দিতে পারবেন (এখানে শুধু কোড বদলে পরিবর্তন করা যাবে)
   const SUPER_ADMINS = ['hmalamgir55555@gmail.com'];
   let dynamicAdmins = []; // অ্যাপ থেকে যোগ করা অ্যাডমিন (Firestore: admins)
