@@ -473,20 +473,16 @@
     <!-- Dues Tracker (Admin) -->
     <div class="page" id="page-dues">
       <div class="section-title">⏰ বকেয়া ট্র্যাকার</div>
-      <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
-        <select id="dues-month" onchange="renderDues()" style="padding:10px;border:1px solid var(--border);border-radius:6px;flex:1;min-width:120px;"></select>
-        <input type="number" id="dues-year" onchange="renderDues()" style="padding:10px;border:1px solid var(--border);border-radius:6px;width:100px;">
-      </div>
+      <div id="dues-info" style="font-size:13px;line-height:1.7;margin-bottom:10px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px;"></div>
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap;font-size:13px;">
         <span>হিসাব শুরু:</span>
         <select id="dues-start-month" onchange="saveDuesStart()" style="padding:8px;border:1px solid var(--border);border-radius:6px;"></select>
         <input type="number" id="dues-start-year" onchange="saveDuesStart()" style="padding:8px;border:1px solid var(--border);border-radius:6px;width:84px;">
-        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="dues-show-all" onchange="renderDues()"> পরিশোধিতদেরও দেখান</label>
+        <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="dues-show-all" onchange="renderDues()"> সবাইকে দেখান</label>
       </div>
       <div id="dues-summary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;"></div>
       <div style="margin-bottom:12px;"><button class="btn btn-outline btn-sm" onclick="copyDuesList()">📋 বকেয়ার তালিকা কপি</button></div>
       <div id="dues-list"></div>
-      <div style="font-size:11px;color:var(--muted);margin-top:10px;line-height:1.6;">হিসাব: 'হিসাব শুরু' মাস (বা সদস্যের যোগদানের মাস, যেটা পরে) থেকে নির্বাচিত মাস পর্যন্ত মাসিক জমা × মাস সংখ্যা, বিয়োগ ওই সময়ের জমা। শুরুর আগের জমা ধরা হয় না। মাসিক জমা ঠিক না থাকলে সদস্য এডিটে ঠিক করুন।</div>
     </div>
 
     <!-- Admin Management (Super Admin only) -->
@@ -1882,38 +1878,36 @@
     }
   };
 
-  // ===== বকেয়া ট্র্যাকার =====
+  // ===== বকেয়া ট্র্যাকার: প্রতি মাসের জমার শেষ তারিখ = পরের মাসের ২০ তারিখ =====
+  const DUE_DAY = 20;
   let duesRows = [], duesLabel = '';
+  let duesStart = { month: 8, year: 2026 }, duesStartLoaded = false;
+  const monthLabel = k => months[((k % 12) + 12) % 12] + ' ' + Math.floor(k / 12);
   function waLink(m, due, label) {
     let ph = (m.phone||'').replace(/\D/g,''); if (!ph) return '';
     if (ph.startsWith('0')) ph = '88' + ph; else if (ph.length === 10) ph = '880' + ph;
     const msg = 'আসসালামু আলাইকুম ' + m.name + '। আহবাব বিজনেস সোসাইটির ' + label + ' পর্যন্ত আপনার বকেয়া ৳' + due.toLocaleString('bn-BD') + '। অনুগ্রহ করে জমা দিয়ে দিন। জাযাকাল্লাহ।';
     return 'https://wa.me/' + ph + '?text=' + encodeURIComponent(msg);
   }
-  let duesStart = { month: 8, year: 2026 }; // ডিফল্ট: সেপ্টেম্বর ২০২৬
-  let duesStartLoaded = false;
   window.saveDuesStart = async () => {
     duesStart = { month: +document.getElementById('dues-start-month').value, year: +document.getElementById('dues-start-year').value || 2026 };
-    try { await setDoc(doc(db,'settings','duesStart'), duesStart); } catch(e) { console.error(e); showToast('শুরুর মাস সেভ হয়নি (শুধু এই ফোনে কাজ করবে)','error'); }
+    try { await setDoc(doc(db,'settings','duesStart'), duesStart); } catch(e) { console.error(e); showToast('শুরুর মাস সেভ হয়নি','error'); }
     renderDues();
   };
   window.renderDues = () => {
     if (currentRole !== 'admin') return;
-    const mSel = document.getElementById('dues-month'), yIn = document.getElementById('dues-year');
     const smSel = document.getElementById('dues-start-month'), syIn = document.getElementById('dues-start-year');
-    if (!mSel.dataset.ready) {
-      const opts = months.map((m,i) => '<option value="'+i+'">'+m+'</option>').join('');
-      mSel.innerHTML = opts; smSel.innerHTML = opts;
-      const now = new Date(); mSel.value = now.getMonth(); yIn.value = now.getFullYear(); mSel.dataset.ready = '1';
-    }
+    if (!smSel.dataset.ready) { smSel.innerHTML = months.map((m,i) => '<option value="'+i+'">'+m+'</option>').join(''); smSel.dataset.ready = '1'; }
     if (!duesStartLoaded) {
       duesStartLoaded = true;
-      getDoc(doc(db,'settings','duesStart')).then(d => { if (d.exists()) { duesStart = { month: d.data().month, year: d.data().year }; } renderDues(); }).catch(() => {});
+      getDoc(doc(db,'settings','duesStart')).then(d => { if (d.exists()) duesStart = { month: d.data().month, year: d.data().year }; renderDues(); }).catch(() => {});
     }
     smSel.value = duesStart.month; syIn.value = duesStart.year;
-    const sm = +mSel.value, sy = +yIn.value || new Date().getFullYear(), sel = sy*12 + sm;
     const base = duesStart.year*12 + duesStart.month;
-    duesLabel = months[sm] + ' ' + sy;
+    const now = new Date(), cur = now.getFullYear()*12 + now.getMonth();
+    const lastDue = now.getDate() > DUE_DAY ? cur - 1 : cur - 2; // যে মাসের শেষ তারিখ পার হয়ে গেছে
+    duesLabel = monthLabel(lastDue);
+    document.getElementById('dues-info').innerHTML = '📅 আজ ' + now.getDate() + ' ' + months[now.getMonth()] + '। প্রতি মাসের জমার শেষ তারিখ <b>পরের মাসের ' + DUE_DAY + ' তারিখ</b>।<br>এখন পর্যন্ত মেয়াদ পার হয়েছে <b>' + (lastDue >= base ? monthLabel(base) + ' থেকে ' + duesLabel : 'এখনো কোনো মাসের নয়') + '</b> পর্যন্ত। চলতি মাস (' + monthLabel(cur) + ') ধরা হয়নি।';
     const idx = p => {
       const mi = months.indexOf(p.month);
       if (mi >= 0) return (+p.year)*12 + mi;
@@ -1922,25 +1916,27 @@
     duesRows = members.filter(m => (m.monthly||0) > 0).map(m => {
       let start = base;
       if (m.joinDate) { const d = new Date(m.joinDate); if (!isNaN(d)) start = Math.max(base, d.getFullYear()*12 + d.getMonth()); }
-      const expected = Math.max(0, sel - start + 1) * m.monthly;
-      const mine = payments.filter(p => p.memberId === m.id);
-      const paidTill = mine.filter(p => idx(p) >= base && idx(p) <= sel).reduce((a,p) => a + p.amount, 0);
-      const paidThis = mine.filter(p => idx(p) === sel).reduce((a,p) => a + p.amount, 0);
-      const due = Math.max(0, expected - paidTill);
-      return { m, expected, paidTill, paidThis, due, mo: Math.ceil(due / m.monthly) };
+      const paid = payments.filter(p => p.memberId === m.id && idx(p) >= base).reduce((a,p) => a + p.amount, 0);
+      const expected = Math.max(0, lastDue - start + 1) * m.monthly;
+      const due = Math.max(0, expected - paid);
+      const covered = start - 1 + Math.floor(paid / m.monthly); // শেষ যে মাস পর্যন্ত জমা পূর্ণ
+      const nextDeadline = '২০ ' + months[(covered + 2) % 12];
+      return { m, paid, due, mo: Math.ceil(due / m.monthly), covered, nextDeadline, start };
     }).sort((a,b) => b.due - a.due);
     const dueRows = duesRows.filter(r => r.due > 0);
+    const curPending = duesRows.filter(r => r.covered < cur && r.due === 0).length;
     const totalDue = dueRows.reduce((a,r) => a + r.due, 0);
-    const box = (t,v,c) => '<div style="background:#fff;border:1px solid var(--border);border-left:4px solid '+c+';border-radius:6px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">'+t+'</div><div style="font-size:16px;font-weight:700;">'+v+'</div></div>';
-    document.getElementById('dues-summary').innerHTML = box('পরিশোধিত', duesRows.length - dueRows.length, '#16a34a') + box('বকেয়া সদস্য', dueRows.length, '#b3261e') + box('মোট বকেয়া', '৳'+totalDue.toLocaleString('bn-BD'), '#b8862b');
-    const showAll = document.getElementById('dues-show-all').checked;
-    const list = showAll ? duesRows : dueRows;
+    const box = (t,v,c) => '<div style="background:#fff;border:1px solid var(--border);border-top:4px solid '+c+';border-radius:10px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">'+t+'</div><div style="font-size:16px;font-weight:700;">'+v+'</div></div>';
+    document.getElementById('dues-summary').innerHTML = box('মেয়াদোত্তীর্ণ বকেয়া', dueRows.length + ' জন', '#e53935') + box('মোট বকেয়া', '৳'+totalDue.toLocaleString('bn-BD'), '#f5a31a') + box('চলতি মাসের বাকি', curPending + ' জন', '#1b52c9');
+    const list = document.getElementById('dues-show-all').checked ? duesRows : dueRows;
     document.getElementById('dues-list').innerHTML = list.length ? list.map(r => {
-      const ok = r.due === 0;
-      const badge = ok ? '<span style="color:#16a34a;font-weight:700;">✅ পরিশোধিত</span>' : '<span style="color:#b3261e;font-weight:700;">🔴 বকেয়া ৳'+r.due.toLocaleString('bn-BD')+' ('+r.mo+' মাস)</span>';
-      const link = !ok ? waLink(r.m, r.due, duesLabel) : '';
-      const wa = link ? '<a class="btn btn-sm btn-success" target="_blank" href="'+link+'">💬 রিমাইন্ডার</a>' : '';
-      return '<div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;">'+avatarHTML(r.m)+'<div style="flex:1;min-width:0;"><div style="font-weight:600;">'+r.m.name+'</div><div style="font-size:12px;color:var(--muted);">মাসিক ৳'+r.m.monthly.toLocaleString('bn-BD')+' · শুরু থেকে জমা ৳'+r.paidTill.toLocaleString('bn-BD')+'</div><div style="font-size:12px;">'+badge+'</div></div>'+wa+'</div>';
+      let badge;
+      if (r.due > 0) badge = '<span style="color:#e53935;font-weight:700;">🔴 বকেয়া ৳'+r.due.toLocaleString('bn-BD')+' ('+r.mo+' মাস)</span>';
+      else if (r.covered >= cur) badge = '<span style="color:#16a34a;font-weight:700;">✅ চলতি মাস পর্যন্ত পরিশোধিত</span>';
+      else badge = '<span style="color:#b8862b;font-weight:700;">🟡 সময় আছে, শেষ তারিখ '+r.nextDeadline+'</span>';
+      const link = r.due > 0 ? waLink(r.m, r.due, duesLabel) : '';
+      const wa = link ? '<a class="btn btn-sm btn-success" target="_blank" href="'+link+'">💬</a>' : '';
+      return '<div style="display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;">'+avatarHTML(r.m)+'<div style="flex:1;min-width:0;"><div style="font-weight:600;">'+r.m.name+'</div><div style="font-size:12px;color:var(--muted);">মাসিক ৳'+r.m.monthly.toLocaleString('bn-BD')+' · শুরু '+monthLabel(r.start)+' · জমা ৳'+r.paid.toLocaleString('bn-BD')+'</div><div style="font-size:12px;">'+badge+'</div></div>'+wa+'</div>';
     }).join('') : '<div class="empty"><h3>'+(duesRows.length ? '🎉 কোনো বকেয়া নেই' : 'কোনো সদস্যের মাসিক জমা ঠিক করা নেই')+'</h3></div>';
   };
   window.copyDuesList = () => {
