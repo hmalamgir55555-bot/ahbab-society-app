@@ -1606,4 +1606,629 @@
       renderAll();
       renderTotalShares();
       const pb = document.getElementById('profile-backdrop');
-      if (pb && pb.classList.co
+      if (pb && pb.classList.contains('open') && window.currentProfileId) openProfile(window.currentProfileId);
+      const rp = document.getElementById('page-receipts');
+      if (rp && rp.classList.contains('active')) {
+        document.getElementById('receipt-container').innerHTML = '<div class="empty" style="background:white;border-radius:14px;border:1px solid var(--border);"><div class="empty-icon">🗑️</div><h3>পেমেন্টটি মুছে ফেলা হয়েছে</h3></div>';
+      }
+      showToast('পেমেন্ট মুছে ফেলা হয়েছে, মোট জমা আপডেট হয়েছে ✅','success');
+    } catch(e) {
+      console.error(e);
+      showToast(e.code==='permission-denied' ? 'মুছার অনুমতি নেই (Firestore rules দেখুন)' : 'মুছতে সমস্যা: '+(e.code||e.message),'error');
+    }
+  };
+
+  window.openEditPayment = (id) => {
+    const p = payments.find(p=>p.id===id);
+    if(!p) return;
+    document.getElementById('edit-payment-id').value = id;
+    document.getElementById('edit-p-amount').value = p.amount;
+    document.getElementById('edit-p-month').value = p.month;
+    document.getElementById('edit-p-year').value = p.year;
+    document.getElementById('edit-p-date').value = p.date||'';
+    document.getElementById('edit-p-note').value = p.note||'';
+    document.getElementById('modal-edit-payment').classList.add('open');
+  };
+
+  window.saveEditPayment = async () => {
+    const id = document.getElementById('edit-payment-id').value;
+    const amount = parseFloat(document.getElementById('edit-p-amount').value);
+    if(!amount||amount<=0) return showToast('সঠিক পরিমাণ লিখুন!','error');
+    const btn = document.getElementById('save-edit-payment-btn');
+    btn.disabled=true; btn.textContent='আপডেট হচ্ছে...';
+    try {
+      const updates = {
+        amount,
+        month: document.getElementById('edit-p-month').value,
+        year: parseInt(document.getElementById('edit-p-year').value),
+        date: document.getElementById('edit-p-date').value,
+        note: document.getElementById('edit-p-note').value.trim()
+      };
+      await updateDoc(doc(db,'payments',id), updates);
+      const idx = payments.findIndex(p=>p.id===id);
+      if(idx>=0) payments[idx] = {...payments[idx],...updates};
+      closeModal('modal-edit-payment');
+      renderAll();
+      const rp = document.getElementById('page-receipts');
+      if(rp && rp.classList.contains('active')) showReceipt(id,'admin');
+      showToast('পেমেন্ট আপডেট হয়েছে! ✅','success');
+    } catch(e){ console.error(e); showToast(e.code==='permission-denied'?'আপডেটের অনুমতি নেই (Firestore rules দেখুন)':'আপডেটে সমস্যা: '+(e.code||e.message),'error'); }
+    btn.disabled=false; btn.textContent='আপডেট করুন';
+  };
+
+  window.openAddPayment = ()=>{
+    if(!members.length) return showToast('আগে শেয়ারহোল্ডার যোগ করুন!','error');
+    document.getElementById('p-amount').value='';
+    document.getElementById('p-note').value='';
+    document.getElementById('modal-payment').classList.add('open');
+  };
+
+  window.savePayment = async ()=>{
+    const memberId=document.getElementById('p-member').value;
+    const amount=parseFloat(document.getElementById('p-amount').value);
+    if(!memberId) return showToast('শেয়ারহোল্ডার বাছাই করুন!','error');
+    if(!amount||amount<=0) return showToast('সঠিক পরিমাণ লিখুন!','error');
+    const btn=document.getElementById('save-payment-btn');
+    btn.disabled=true;btn.textContent='সংরক্ষণ হচ্ছে...';
+    try {
+      const data={memberId,amount,month:document.getElementById('p-month').value,year:document.getElementById('p-year').value,date:document.getElementById('p-date').value,note:document.getElementById('p-note').value.trim(),createdAt:new Date().toISOString()};
+      const docRef=await addDoc(collection(db,'payments'),data);
+      payments.push({id:docRef.id,...data});
+      closeModal('modal-payment');renderAll();
+      showToast('পেমেন্ট সংরক্ষণ হয়েছে! ✅','success');
+      setTimeout(()=>showReceipt(docRef.id,'admin'),800);
+    } catch(e){showToast('সংরক্ষণে সমস্যা!','error');}
+    btn.disabled=false;btn.textContent='পেমেন্ট সংরক্ষণ করুন';
+  };
+
+  // ===== MEMBER FUNCTIONS =====
+
+  function renderMemberProfile() {
+    const m = currentMemberData;
+    const container = document.getElementById('my-profile-content');
+    if(!container)return;
+    if(!m){container.innerHTML='<div class="empty"><div class="empty-icon">😕</div><h3>প্রোফাইল পাওয়া যায়নি</h3><p>অ্যাডমিনের সাথে যোগাযোগ করুন</p></div>';return;}
+    const mPay = payments.filter(p=>p.memberId===m.id);
+    const total = mPay.reduce((s,p)=>s+p.amount,0);
+    const avContent = m.photo?`<img src="${m.photo}" alt="${m.name}">`:m.name[0];
+    container.innerHTML=`
+      <div class="my-profile-cover"><div class="my-profile-avatar-wrap"><div class="my-profile-avatar">${avContent}</div></div></div>
+      <div class="my-profile-body">
+        <div class="my-profile-name">${m.name}</div>
+        <div class="my-profile-sub">${m.profession||''} ${m.joinDate?'· যোগদান: '+m.joinDate:''}</div>
+        <div class="my-stats">
+          <div class="my-stat"><div class="my-stat-val">${m.shares}</div><div class="my-stat-label">শেয়ার</div></div>
+          <div class="my-stat"><div class="my-stat-val">${mPay.length}</div><div class="my-stat-label">পেমেন্ট</div></div>
+          <div class="my-stat"><div class="my-stat-val">৳${total.toLocaleString('bn-BD')}</div><div class="my-stat-label">মোট জমা</div></div>
+        </div>
+        <div class="info-grid">
+          <div class="info-item"><div class="info-label">ফোন</div><div class="info-val">${m.phone||'-'}</div></div>
+          <div class="info-item"><div class="info-label">ইমেইল</div><div class="info-val">${m.email||'-'}</div></div>
+          <div class="info-item"><div class="info-label">NID</div><div class="info-val">${m.nid||'-'}</div></div>
+          <div class="info-item"><div class="info-label">পেশা</div><div class="info-val">${m.profession||'-'}</div></div>
+          <div class="info-item" style="grid-column:1/-1"><div class="info-label">ঠিকানা</div><div class="info-val">${m.address||'-'}</div></div>
+          ${m.monthly?`<div class="info-item"><div class="info-label">মাসিক জমা</div><div class="info-val">৳${m.monthly}</div></div>`:''}
+          ${m.note?`<div class="info-item" style="grid-column:1/-1"><div class="info-label">নোট</div><div class="info-val">${m.note}</div></div>`:''}
+        </div>
+      </div>`;
+  }
+
+  function renderMyPayments() {
+    const m = currentMemberData;
+    const tbody = document.getElementById('my-payments-body');
+    if(!tbody||!m)return;
+    const mPay = payments.filter(p=>p.memberId===m.id);
+    if(!mPay.length){tbody.innerHTML='<tr><td colspan="5"><div class="empty"><div class="empty-icon">💰</div><h3>কোনো পেমেন্ট নেই</h3></div></td></tr>';return;}
+    tbody.innerHTML=[...mPay].reverse().map(p=>`<tr><td><strong>${p.month} ${p.year}</strong></td><td><strong style="color:var(--success)">৳${p.amount.toLocaleString('bn-BD')}</strong></td><td>${p.date}</td><td style="font-size:11px;color:var(--muted)">${p.note||'-'}</td><td><button class="btn btn-sm btn-success" onclick="showReceipt('${p.id}','member')">🧾</button></td></tr>`).join('');
+  }
+
+  // RECEIPT
+  window.showReceipt = (paymentId, mode='admin')=>{
+    const p=payments.find(p=>p.id===paymentId);if(!p)return;
+    const m=members.find(m=>m.id===p.memberId);
+    const totalPaid=payments.filter(x=>x.memberId===p.memberId).reduce((s,x)=>s+x.amount,0);
+    const receiptNo='ABS-'+paymentId.slice(-8).toUpperCase();
+    const photoHTML=m&&m.photo?`<div style="text-align:center;margin-bottom:10px;"><img src="${m.photo}" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:3px solid var(--accent);"></div>`:'';
+    const receiptHTML=`
+      <div class="receipt">
+        <div class="receipt-header"><h2>আহবাব বিজনেস সোসাইটি</h2><p>পেমেন্ট রিসিট · ${receiptNo}</p></div>
+        <div class="receipt-body">
+          ${photoHTML}
+          <div class="receipt-row"><span>রিসিট নং</span><span>${receiptNo}</span></div>
+          <div class="receipt-row"><span>তারিখ</span><span>${p.date}</span></div>
+          <div class="receipt-row"><span>শেয়ারহোল্ডার</span><span>${m?m.name:'অজানা'}</span></div>
+          <div class="receipt-row"><span>ফোন</span><span>${m?m.phone:'-'}</span></div>
+          <div class="receipt-row"><span>শেয়ার সংখ্যা</span><span>${m?m.shares+' টি':'-'}</span></div>
+          <div class="receipt-row"><span>পেমেন্টের মাস</span><span>${p.month} ${p.year}</span></div>
+          ${p.note?`<div class="receipt-row"><span>নোট</span><span>${p.note}</span></div>`:''}
+          <div class="receipt-row"><span>এই পর্যন্ত মোট জমা</span><span>৳${totalPaid.toLocaleString('bn-BD')}</span></div>
+          <div class="receipt-total"><span>জমার পরিমাণ</span><span>৳${p.amount.toLocaleString('bn-BD')}</span></div>
+          <div class="receipt-stamp"><div class="stamp-paid">পরিশোধিত</div><p>আহবাব বিজনেস সোসাইটি কর্তৃক স্বয়ংক্রিয়ভাবে তৈরি।</p></div>
+        </div>
+      </div>
+      <div style="text-align:center;margin-top:14px;display:flex;gap:8px;justify-content:center;" class="no-print">
+        <button class="btn btn-primary btn-sm" onclick="window.print()">🖨️ প্রিন্ট</button>
+        ${mode==='admin'?`<button class="btn btn-accent btn-sm" onclick="openEditPayment('${paymentId}')">✏️ এডিট</button><button class="btn btn-danger btn-sm" onclick="deletePayment('${paymentId}')">🗑️ মুছুন</button>`:''}
+      </div>`;
+
+    if(mode==='admin'){
+      document.getElementById('receipt-container').innerHTML=receiptHTML;
+      document.querySelectorAll('#admin-nav .nav-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
+      document.getElementById('page-receipts').classList.add('active');
+      document.querySelectorAll('#admin-nav .nav-btn')[3].classList.add('active');
+      pushPageState('receipts');
+    } else {
+      document.getElementById('my-receipt-container').innerHTML=receiptHTML;
+      document.querySelectorAll('#member-nav .nav-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
+      document.getElementById('page-my-receipts').classList.add('active');
+      document.querySelectorAll('#member-nav .nav-btn')[2].classList.add('active');
+      pushPageState('my-receipts');
+    }
+  };
+
+  // BACKUP
+  window.downloadBackup = ()=>{
+    const backup={app:'আহবাব বিজনেস সোসাইটি',version:'4.0',exportDate:new Date().toISOString(),members,payments};
+    const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;
+    const d=new Date();
+    a.download=`ahbab-backup-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;
+    a.click();URL.revokeObjectURL(url);
+    showToast('ব্যাকআপ ডাউনলোড হয়েছে! ✅','success');
+  };
+
+  window.restoreBackup = async (event)=>{
+    const file=event.target.files[0];if(!file)return;
+    const reader=new FileReader();
+    reader.onload=async e=>{
+      try {
+        const data=JSON.parse(e.target.result);
+        if(!data.members||!data.payments) throw new Error();
+        if(!confirm(`রিস্টোর করবেন?\n\nসদস্য: ${data.members.length}\nপেমেন্ট: ${data.payments.length}`)) return;
+        for(const m of data.members) await addDoc(collection(db,'members'),m);
+        for(const p of data.payments) await addDoc(collection(db,'payments'),p);
+        await loadData();renderAll();
+        showToast('রিস্টোর সম্পন্ন! ✅','success');
+      } catch(e){showToast('ব্যাকআপ ফাইলটি সঠিক নয়!','error');}
+    };
+    reader.readAsText(file);event.target.value='';
+  };
+
+  function renderDataStats() {
+    const el=document.getElementById('data-stats');if(!el)return;
+    const totalFund=payments.reduce((s,p)=>s+p.amount,0);
+    el.innerHTML=`
+      <div>👥 মোট সদস্য: <strong>${members.length} জন</strong></div>
+      <div>💰 মোট পেমেন্ট: <strong>${payments.length} টি</strong></div>
+      <div>💵 মোট জমা: <strong>৳${totalFund.toLocaleString('bn-BD')}</strong></div>
+      <div>🔒 স্টোরেজ: <strong style="color:var(--success)">Firebase Cloud ✅</strong></div>
+      <div>🛡️ Auth: <strong style="color:var(--success)">Google Authentication ✅</strong></div>
+      <div>👑 Admin: <strong>${[...new Set([...SUPER_ADMINS, ...ADMIN_EMAILS, ...dynamicAdmins.map(a=>a.email)])].join(', ')}</strong></div>`;
+  }
+
+  // ===== ADMIN MANAGEMENT (শুধু সুপার অ্যাডমিন) =====
+  function renderAdminList() {
+    const el = document.getElementById('admin-list'); if (!el) return;
+    if (!isSuperAdmin) { el.innerHTML = '<div class="empty"><h3>শুধু সুপার অ্যাডমিন এই অংশ দেখতে পারেন</h3></div>'; return; }
+    const row = (email, badge, removable) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-bottom:1px solid var(--border);">
+      <div style="min-width:0;"><div style="font-weight:600;font-size:14px;word-break:break-all;">${email}</div><div style="font-size:12px;color:var(--muted);">${badge}</div></div>
+      ${removable ? `<button class="btn btn-danger btn-sm" onclick="removeAdmin('${email}')">বাদ দিন</button>` : ''}</div>`;
+    const supers = SUPER_ADMINS.map(e => row(e, '👑 সুপার অ্যাডমিন', false)).join('');
+    const perm = ADMIN_EMAILS.filter(e => !SUPER_ADMINS.map(x=>x.toLowerCase()).includes(e.toLowerCase())).map(e => row(e, '🔒 স্থায়ী অ্যাডমিন (কোডে নির্ধারিত)', false)).join('');
+    const dyn = dynamicAdmins.map(a => row(a.email, '✅ যোগ করেছেন: ' + (a.addedBy||''), true)).join('');
+    el.innerHTML = `<div style="background:white;border-radius:14px;border:1px solid var(--border);padding:8px 20px;">${supers}${perm}${dyn || '<div style="padding:14px 0;font-size:13px;color:var(--muted);">অ্যাপ থেকে যোগ করা কোনো অ্যাডমিন এখনো নেই।</div>'}</div>`;
+  }
+
+  window.addAdmin = async () => {
+    if (!isSuperAdmin) return showToast('শুধু সুপার অ্যাডমিন এটা করতে পারেন!','error');
+    const input = document.getElementById('new-admin-email');
+    const pwdInput = document.getElementById('new-admin-pwd');
+    const email = (input.value || '').trim().toLowerCase();
+    const pwd = (pwdInput.value || '').trim();
+    if (!/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(email)) return showToast('সঠিক ইমেইল দিন!','error');
+    const already = isAdminEmail(email);
+    if (already && !pwd) return showToast('ইনি আগে থেকেই অ্যাডমিন! লগইন অ্যাকাউন্ট বানাতে পাসওয়ার্ড দিন।','error');
+    if (pwd && pwd.length < 6) return showToast('পাসওয়ার্ড কমপক্ষে ৬ অক্ষর দিন!','error');
+    let accountNote = '';
+    try {
+      if (pwd) {
+        try {
+          const secondaryApp = initializeApp(firebaseConfig, 'secondary-' + Date.now());
+          const secondaryAuth = getAuth(secondaryApp);
+          await createUserWithEmailAndPassword(secondaryAuth, email, pwd);
+          await signOut(secondaryAuth);
+          accountNote = ' (লগইন অ্যাকাউন্টও তৈরি হয়েছে)';
+        } catch(authErr) {
+          if (authErr.code === 'auth/email-already-in-use') {
+            if (already) return showToast('এই ইমেইলের অ্যাকাউন্ট আগেই আছে। পাসওয়ার্ড ভুলে গেলে লগইন পেজে "পাসওয়ার্ড ভুলে গেছেন?" চাপুন।','error');
+            accountNote = ' (এই ইমেইলের অ্যাকাউন্ট আগেই ছিল, পাসওয়ার্ড বদলানো হয়নি)';
+          } else { throw authErr; }
+        }
+      }
+      if (!already) {
+        const data = { email, addedBy: currentUser.email, addedAt: new Date().toISOString() };
+        await setDoc(doc(db,'admins',email), data);
+        dynamicAdmins.push({ id: email, ...data });
+      }
+      input.value = ''; pwdInput.value = '';
+      renderAdminList(); renderDataStats();
+      showToast(already ? 'লগইন অ্যাকাউন্ট তৈরি হয়েছে ✅' : (email + ' এখন অ্যাডমিন ✅' + accountNote),'success');
+    } catch(e) {
+      console.error(e);
+      showToast(e.code==='permission-denied' ? 'অনুমতি নেই (Firestore rules দেখুন)' : 'যোগ করতে সমস্যা: '+(e.code||e.message),'error');
+    }
+  };
+
+  window.removeAdmin = async (email) => {
+    if (!isSuperAdmin) return showToast('শুধু সুপার অ্যাডমিন এটা করতে পারেন!','error');
+    if (!confirm(email + ' কে অ্যাডমিন থেকে বাদ দিতে চান?')) return;
+    try {
+      await deleteDoc(doc(db,'admins',email));
+      dynamicAdmins = dynamicAdmins.filter(a => (a.email||'').toLowerCase() !== email.toLowerCase());
+      renderAdminList(); renderDataStats();
+      showToast('অ্যাডমিন বাদ দেওয়া হয়েছে','success');
+    } catch(e) {
+      console.error(e);
+      showToast('বাদ দিতে সমস্যা: '+(e.code||e.message),'error');
+    }
+  };
+
+  // ===== বকেয়া ট্র্যাকার =====
+  let duesRows = [], duesLabel = '';
+  function waLink(m, due, label) {
+    let ph = (m.phone||'').replace(/\D/g,''); if (!ph) return '';
+    if (ph.startsWith('0')) ph = '88' + ph; else if (ph.length === 10) ph = '880' + ph;
+    const msg = 'আসসালামু আলাইকুম ' + m.name + '। আহবাব বিজনেস সোসাইটির ' + label + ' পর্যন্ত আপনার বকেয়া ৳' + due.toLocaleString('bn-BD') + '। অনুগ্রহ করে জমা দিয়ে দিন। জাযাকাল্লাহ।';
+    return 'https://wa.me/' + ph + '?text=' + encodeURIComponent(msg);
+  }
+  window.renderDues = () => {
+    if (currentRole !== 'admin') return;
+    const mSel = document.getElementById('dues-month'), yIn = document.getElementById('dues-year');
+    if (!mSel.dataset.ready) {
+      mSel.innerHTML = months.map((m,i) => '<option value="'+i+'">'+m+'</option>').join('');
+      const now = new Date(); mSel.value = now.getMonth(); yIn.value = now.getFullYear(); mSel.dataset.ready = '1';
+    }
+    const sm = +mSel.value, sy = +yIn.value || new Date().getFullYear(), sel = sy*12 + sm;
+    duesLabel = months[sm] + ' ' + sy;
+    const idx = p => (+p.year)*12 + months.indexOf(p.month);
+    duesRows = members.filter(m => (m.monthly||0) > 0).map(m => {
+      let start = sel;
+      if (m.joinDate) { const d = new Date(m.joinDate); if (!isNaN(d)) start = d.getFullYear()*12 + d.getMonth(); }
+      const expected = Math.max(0, sel - start + 1) * m.monthly;
+      const mine = payments.filter(p => p.memberId === m.id);
+      const paidTill = mine.filter(p => idx(p) <= sel).reduce((a,p) => a + p.amount, 0);
+      const paidThis = mine.filter(p => idx(p) === sel).reduce((a,p) => a + p.amount, 0);
+      const due = Math.max(0, expected - paidTill);
+      return { m, expected, paidTill, paidThis, due, mo: Math.ceil(due / m.monthly) };
+    }).sort((a,b) => b.due - a.due);
+    const dueRows = duesRows.filter(r => r.due > 0);
+    const totalDue = dueRows.reduce((a,r) => a + r.due, 0);
+    const box = (t,v,c) => '<div style="background:var(--paper,#fff);border:1px solid var(--border);border-left:4px solid '+c+';border-radius:6px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">'+t+'</div><div style="font-size:16px;font-weight:700;">'+v+'</div></div>';
+    document.getElementById('dues-summary').innerHTML = box('পরিশোধিত', duesRows.length - dueRows.length, '#16a34a') + box('বকেয়া সদস্য', dueRows.length, '#b3261e') + box('মোট বকেয়া', '৳'+totalDue.toLocaleString('bn-BD'), '#b8862b');
+    document.getElementById('dues-list').innerHTML = duesRows.length ? duesRows.map(r => {
+      const ok = r.due === 0;
+      const badge = ok ? '<span style="color:#16a34a;font-weight:700;">✅ পরিশোধিত</span>' : '<span style="color:#b3261e;font-weight:700;">🔴 বকেয়া ৳'+r.due.toLocaleString('bn-BD')+' ('+r.mo+' মাস)</span>';
+      const wa = !ok && waLink(r.m, r.due, duesLabel) ? '<a class="btn btn-sm btn-success" target="_blank" href="'+waLink(r.m, r.due, duesLabel)+'">💬 রিমাইন্ডার</a>' : '';
+      return '<div style="display:flex;align-items:center;gap:10px;background:var(--paper,#fff);border:1px solid var(--border);border-radius:6px;padding:10px;margin-bottom:8px;">'+avatarHTML(r.m)+'<div style="flex:1;min-width:0;"><div style="font-weight:600;">'+r.m.name+'</div><div style="font-size:12px;color:var(--muted);">মাসিক ৳'+r.m.monthly.toLocaleString('bn-BD')+' · এই মাসে ৳'+r.paidThis.toLocaleString('bn-BD')+'</div><div style="font-size:12px;">'+badge+'</div></div>'+wa+'</div>';
+    }).join('') : '<div class="empty"><h3>কোনো সদস্যের মাসিক জমা ঠিক করা নেই</h3></div>';
+  };
+  window.copyDuesList = () => {
+    const dr = duesRows.filter(r => r.due > 0);
+    if (!dr.length) return showToast('কোনো বকেয়া নেই 🎉','success');
+    const txt = 'বকেয়া তালিকা (' + duesLabel + ' পর্যন্ত)\n' + dr.map((r,i) => (i+1)+'. '+r.m.name+' — ৳'+r.due+' ('+r.mo+' মাস)').join('\n') + '\nমোট: ৳' + dr.reduce((a,r)=>a+r.due,0);
+    if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('তালিকা কপি হয়েছে ✅','success')).catch(() => prompt('কপি করুন:', txt));
+    else prompt('কপি করুন:', txt);
+  };
+
+  window.closeModal = (id)=>document.getElementById(id).classList.remove('open');
+
+  // WELCOME POPUP
+  window.showWelcomePopup = ()=>{
+    const key = 'ahbab_welcome_shown_' + (currentUser ? currentUser.uid : '');
+    if (sessionStorage.getItem(key)) return;
+    document.getElementById('welcome-backdrop').classList.add('open');
+    sessionStorage.setItem(key, '1');
+  };
+  // শুভেচ্ছা অডিও: "🔊 শুনুন" বাটনে ট্যাপ করলে বাজবে (welcome.wav)
+  let welcomeAudio = null;
+  function resetWelcomeAudioBtn() {
+    const b = document.getElementById('welcome-audio-btn');
+    if (b) b.textContent = '🔊 শুনুন';
+  }
+  window.toggleWelcomeAudio = () => {
+    const btn = document.getElementById('welcome-audio-btn');
+    if (welcomeAudio && !welcomeAudio.paused) {
+      welcomeAudio.pause(); welcomeAudio.currentTime = 0; resetWelcomeAudioBtn(); return;
+    }
+    try {
+      welcomeAudio = new Audio('welcome.wav');
+      welcomeAudio.onended = resetWelcomeAudioBtn;
+      welcomeAudio.onerror = () => { resetWelcomeAudioBtn(); showToast('অডিও চালানো যায়নি','error'); };
+      btn.textContent = '⏸ থামান';
+      const pr = welcomeAudio.play();
+      if (pr && pr.catch) pr.catch(() => { resetWelcomeAudioBtn(); showToast('অডিও চালানো যায়নি','error'); });
+    } catch(e) { resetWelcomeAudioBtn(); }
+  };
+  window.closeWelcomePopup = ()=>{
+    document.getElementById('welcome-backdrop').classList.remove('open');
+    try { if (welcomeAudio) { welcomeAudio.pause(); welcomeAudio.currentTime = 0; } } catch(e) {}
+    resetWelcomeAudioBtn();
+  };
+
+  window.toggleEye = (inputId,btn)=>{const inp=document.getElementById(inputId);if(inp.type==='password'){inp.type='text';btn.textContent='🙈';}else{inp.type='password';btn.textContent='👁️';}};
+  window.showToast = (msg,type='success')=>{const t=document.getElementById('toast');t.textContent=msg;t.className='toast show '+type;setTimeout(()=>t.className='toast',3500);};
+
+  // GENERIC TEXT-DOC SECTIONS (Policy, Advisory, Meetings, Future Plan)
+  async function loadTextDoc(docId, adminTextareaId, memberViewId, emptyMsg) {
+    try {
+      const snap = await getDoc(doc(db,'settings',docId));
+      const text = snap.exists() ? (snap.data().text || '') : '';
+      const taEl = document.getElementById(adminTextareaId);
+      if(taEl) taEl.value = text;
+      const viewEl = document.getElementById(memberViewId);
+      if(viewEl) viewEl.textContent = text || emptyMsg;
+    } catch(e) {
+      const viewEl = document.getElementById(memberViewId);
+      if(viewEl) viewEl.textContent = 'লোড করতে সমস্যা হয়েছে।';
+    }
+  }
+
+  async function saveTextDoc(docId, adminTextareaId, btnId, btnLabel, successMsg) {
+    const text = document.getElementById(adminTextareaId).value.trim();
+    const btn = document.getElementById(btnId);
+    btn.disabled = true; btn.textContent = 'সংরক্ষণ হচ্ছে...';
+    try {
+      await setDoc(doc(db,'settings',docId), {text, updatedAt:new Date().toISOString(), updatedBy: currentUser.email});
+      showToast(successMsg,'success');
+    } catch(e) {
+      showToast('সংরক্ষণে সমস্যা হয়েছে!','error');
+    }
+    btn.disabled = false; btn.textContent = btnLabel;
+  }
+
+  async function loadPolicy() {
+    await loadTextDoc('policy','policy-text','member-policy-content','এখনো কোনো নীতিমালা যোগ করা হয়নি।');
+    await loadTextDoc('advisory','advisory-text','member-advisory-content','এখনো কোনো উপদেষ্টা নির্দেশনা যোগ করা হয়নি।');
+    await loadTextDoc('meetings','meetings-text','member-meetings-content','এখনো কোনো মিটিং সময়সূচী যোগ করা হয়নি।');
+    await loadTextDoc('meeting-agenda','meeting-agenda-text','member-meeting-agenda-content','এখনো কোনো আলোচ্য বিষয় যোগ করা হয়নি।');
+    await loadTextDoc('meeting-decisions','meeting-decisions-text','member-meeting-decisions-content','এখনো কোনো সিদ্ধান্ত যোগ করা হয়নি।');
+    await loadTextDoc('futureplan','futureplan-text','member-futureplan-content','এখনো কোনো ফিউচার প্ল্যান যোগ করা হয়নি।');
+    if (currentRole === 'admin') await loadAllComments();
+    if (currentRole === 'member') await loadMyComments();
+  }
+
+  window.savePolicy = ()=> saveTextDoc('policy','policy-text','save-policy-btn','💾 সংরক্ষণ করুন','নীতিমালা সংরক্ষণ হয়েছে! ✅');
+  window.saveAdvisory = ()=> saveTextDoc('advisory','advisory-text','save-advisory-btn','💾 সংরক্ষণ করুন','উপদেষ্টা নির্দেশনা সংরক্ষণ হয়েছে! ✅');
+  window.saveMeetings = ()=> saveTextDoc('meetings','meetings-text','save-meetings-btn','💾 সংরক্ষণ করুন','মিটিং সময়সূচী সংরক্ষণ হয়েছে! ✅');
+  window.saveMeetingAgenda = ()=> saveTextDoc('meeting-agenda','meeting-agenda-text','save-meeting-agenda-btn','💾 সংরক্ষণ করুন','আলোচ্য বিষয় সংরক্ষণ হয়েছে! ✅');
+  window.saveMeetingDecisions = ()=> saveTextDoc('meeting-decisions','meeting-decisions-text','save-meeting-decisions-btn','💾 সংরক্ষণ করুন','সিদ্ধান্ত সংরক্ষণ হয়েছে! ✅');
+  window.saveFuturePlan = ()=> saveTextDoc('futureplan','futureplan-text','save-futureplan-btn','💾 সংরক্ষণ করুন','ফিউচার প্ল্যান সংরক্ষণ হয়েছে! ✅');
+
+  // LIVE MEETING (Jitsi)
+  // WhatsApp Meeting State
+
+  // WhatsApp Meeting Functions
+  window.saveWhatsAppLink = async ()=>{
+    const link = document.getElementById('whatsapp-link-input').value.trim();
+    if(!link){ showToast('WhatsApp লিংক দিন!','error'); return; }
+    if(!link.startsWith('https://chat.whatsapp.com/') && !link.startsWith('https://wa.me/')){
+      showToast('সঠিক WhatsApp লিংক দিন!','error'); return;
+    }
+    try {
+      const snap = await getDoc(doc(db,'settings','liveMeeting'));
+      const current = snap.exists() ? snap.data() : {};
+      await setDoc(doc(db,'settings','liveMeeting'), {...current, whatsappLink: link});
+      document.getElementById('whatsapp-link-status').textContent = '✓ লিংক সংরক্ষণ হয়েছে: ' + link;
+      showToast('WhatsApp লিংক সেভ হয়েছে ✅','success');
+    } catch(e){ showToast('সেভ ব্যর্থ হয়েছে!','error'); }
+  };
+
+  window.activateWhatsAppMeeting = async ()=>{
+    const snap = await getDoc(doc(db,'settings','liveMeeting'));
+    const current = snap.exists() ? snap.data() : {};
+    if(!current.whatsappLink){ showToast('আগে WhatsApp লিংক সেভ করুন!','error'); return; }
+    try {
+      await setDoc(doc(db,'settings','liveMeeting'), {...current, active: true, startedAt: new Date().toISOString()});
+      showToast('লাইভ মিটিং সক্রিয় হয়েছে! ✅','success');
+      await refreshLiveMeetingStatusAdmin();
+    } catch(e){ showToast('সমস্যা হয়েছে!','error'); }
+  };
+
+  window.deactivateWhatsAppMeeting = async ()=>{
+    if(!confirm('লাইভ মিটিং বন্ধ করতে চান?')) return;
+    try {
+      const snap = await getDoc(doc(db,'settings','liveMeeting'));
+      const current = snap.exists() ? snap.data() : {};
+      await setDoc(doc(db,'settings','liveMeeting'), {...current, active: false, stoppedAt: new Date().toISOString()});
+      showToast('লাইভ মিটিং বন্ধ হয়েছে।','success');
+      await refreshLiveMeetingStatusAdmin();
+    } catch(e){ showToast('সমস্যা হয়েছে!','error'); }
+  };
+
+  async function getLiveMeetingState() {
+    try {
+      const snap = await getDoc(doc(db,'settings','liveMeeting'));
+      return snap.exists() ? snap.data() : {active:false};
+    } catch(e) { return {active:false}; }
+  }
+
+  async function refreshLiveMeetingStatusAdmin() {
+    const state = await getLiveMeetingState();
+    const statusEl = document.getElementById('live-meeting-status');
+    const activateBtn = document.getElementById('activate-whatsapp-btn');
+    const deactivateBtn = document.getElementById('deactivate-whatsapp-btn');
+    const linkInput = document.getElementById('whatsapp-link-input');
+    const linkStatus = document.getElementById('whatsapp-link-status');
+    if(linkInput && state.whatsappLink) linkInput.value = state.whatsappLink;
+    if(linkStatus && state.whatsappLink) linkStatus.textContent = '✓ বর্তমান লিংক: ' + state.whatsappLink;
+    if(!statusEl) return;
+    if(state.active){
+      statusEl.innerHTML = '<div class="info-box success">🟢 লাইভ মিটিং চলছে! সদস্যরা WhatsApp গ্রুপে যোগ দিতে পারছেন।</div>';
+      if(activateBtn) activateBtn.style.display = 'none';
+      if(deactivateBtn) deactivateBtn.style.display = 'inline-block';
+    } else {
+      statusEl.innerHTML = '<div class="info-box warning">⚪ কোনো লাইভ মিটিং সক্রিয় নেই।</div>';
+      if(activateBtn) activateBtn.style.display = 'inline-block';
+      if(deactivateBtn) deactivateBtn.style.display = 'none';
+    }
+  }
+
+  async function refreshLiveMeetingStatusMember() {
+    const state = await getLiveMeetingState();
+    const card = document.getElementById('member-live-meeting-card');
+    const joinBtn = document.getElementById('join-whatsapp-btn');
+    if(!card) return;
+    if(state.active && state.whatsappLink){
+      card.style.display = 'block';
+      if(joinBtn) joinBtn.href = state.whatsappLink;
+    } else {
+      card.style.display = 'none';
+    }
+  }
+
+
+  // COMMENTS
+  window.submitComment = async ()=>{
+    const text = document.getElementById('comment-text').value.trim();
+    if (!text) return showToast('মন্তব্য লিখুন!','error');
+    const btn = document.getElementById('submit-comment-btn');
+    btn.disabled = true; btn.textContent = 'পাঠানো হচ্ছে...';
+    try {
+      const name = currentMemberData ? currentMemberData.name : currentUser.email;
+      await addDoc(collection(db,'comments'), {
+        memberId: currentMemberData ? currentMemberData.id : null,
+        name, email: currentUser.email, text,
+        createdAt: new Date().toISOString()
+      });
+      document.getElementById('comment-text').value='';
+      showToast('মন্তব্য পাঠানো হয়েছে! ✅','success');
+      await loadMyComments();
+    } catch(e) {
+      showToast('পাঠাতে সমস্যা হয়েছে!','error');
+    }
+    btn.disabled = false; btn.textContent = '✉️ মন্তব্য পাঠান';
+  };
+
+  async function loadMyComments() {
+    const el = document.getElementById('my-comments-list');
+    if (!el) return;
+    try {
+      const snap = await getDocs(query(collection(db,'comments'), orderBy('createdAt','desc')));
+      const mine = snap.docs.map(d=>({id:d.id,...d.data()})).filter(c=>c.email===currentUser.email);
+      if (!mine.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">💬</div><h3>কোনো মন্তব্য নেই</h3></div>'; return; }
+      el.innerHTML = mine.map(c=>`<div class="p-pay-row" style="align-items:flex-start;flex-direction:column;gap:4px;"><div style="font-size:11px;color:var(--muted);">${new Date(c.createdAt).toLocaleString('bn-BD')}</div><div>${c.text}</div></div>`).join('');
+    } catch(e) {
+      el.innerHTML = '<div class="empty"><h3>লোড করতে সমস্যা হয়েছে</h3></div>';
+    }
+  }
+
+  async function loadAllComments() {
+    const el = document.getElementById('comments-list');
+    if (!el) return;
+    try {
+      const snap = await getDocs(query(collection(db,'comments'), orderBy('createdAt','desc')));
+      const all = snap.docs.map(d=>({id:d.id,...d.data()}));
+      if (!all.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">💬</div><h3>কোনো মন্তব্য নেই</h3></div>'; return; }
+      el.innerHTML = all.map(c=>{
+        const m = members.find(x=>x.id===c.memberId);
+        return `<div class="p-pay-row" style="align-items:flex-start;flex-direction:column;gap:4px;">
+          <div style="display:flex;align-items:center;gap:8px;">${avatarHTML(m,32)}<strong>${c.name}</strong><span style="font-size:11px;color:var(--muted);margin-left:auto;">${new Date(c.createdAt).toLocaleString('bn-BD')}</span></div>
+          <div style="padding-left:40px;">${c.text}</div>
+        </div>`;
+      }).join('');
+    } catch(e) {
+      el.innerHTML = '<div class="empty"><h3>লোড করতে সমস্যা হয়েছে</h3></div>';
+    }
+  }
+
+  // MESSAGES (Admin -> Member, one-way)
+  window.sendMessage = async ()=>{
+    const memberId = document.getElementById('msg-member').value;
+    const text = document.getElementById('msg-text').value.trim();
+    if (!memberId) return showToast('শেয়ারহোল্ডার বাছাই করুন!','error');
+    if (!text) return showToast('মেসেজ লিখুন!','error');
+    const btn = document.getElementById('send-message-btn');
+    btn.disabled = true; btn.textContent = 'পাঠানো হচ্ছে...';
+    try {
+      await addDoc(collection(db,'messages'), {
+        memberId, text,
+        sentBy: currentUser.email,
+        createdAt: new Date().toISOString()
+      });
+      document.getElementById('msg-text').value = '';
+      showToast('মেসেজ পাঠানো হয়েছে! ✅','success');
+      await loadSentMessages();
+    } catch(e) {
+      showToast('পাঠাতে সমস্যা হয়েছে!','error');
+    }
+    btn.disabled = false; btn.textContent = '✉️ মেসেজ পাঠান';
+  };
+
+  async function loadSentMessages() {
+    const el = document.getElementById('sent-messages-list');
+    if (!el) return;
+    try {
+      const snap = await getDocs(query(collection(db,'messages'), orderBy('createdAt','desc')));
+      const all = snap.docs.map(d=>({id:d.id,...d.data()}));
+      if (!all.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📩</div><h3>কোনো মেসেজ পাঠানো হয়নি</h3></div>'; return; }
+      el.innerHTML = all.map(msg=>{
+        const m = members.find(x=>x.id===msg.memberId);
+        return `<div class="p-pay-row" style="align-items:flex-start;flex-direction:column;gap:4px;">
+          <div style="display:flex;align-items:center;gap:8px;width:100%;">${avatarHTML(m,32)}<strong>${m?m.name:'অজানা সদস্য'}</strong><span style="font-size:11px;color:var(--muted);margin-left:auto;">${new Date(msg.createdAt).toLocaleString('bn-BD')}</span></div>
+          <div style="padding-left:40px;">${msg.text}</div>
+          <div style="padding-left:40px;"><button class="btn btn-sm btn-danger" onclick="deleteMessage('${msg.id}')">মুছুন</button></div>
+        </div>`;
+      }).join('');
+    } catch(e) {
+      el.innerHTML = '<div class="empty"><h3>লোড করতে সমস্যা হয়েছে</h3></div>';
+    }
+  }
+
+  window.deleteMessage = async (id)=>{
+    if (!confirm('এই মেসেজ মুছে ফেলতে চান?')) return;
+    try {
+      await deleteDoc(doc(db,'messages',id));
+      showToast('মেসেজ মুছে ফেলা হয়েছে।','success');
+      await loadSentMessages();
+    } catch(e) { showToast('মুছতে সমস্যা হয়েছে!','error'); }
+  };
+
+  async function loadMyMessages() {
+    const el = document.getElementById('my-messages-list');
+    if (!el) return;
+    if (!currentMemberData) {
+      el.innerHTML='<div class="empty"><div class="empty-icon">📩</div><h3>প্রোফাইল পাওয়া যায়নি</h3><p>অ্যাডমিনের সাথে যোগাযোগ করুন</p></div>';
+      return;
+    }
+    try {
+      const snap = await getDocs(collection(db,'messages'));
+      const mine = snap.docs.map(d=>({id:d.id,...d.data()}))
+        .filter(msg=>msg.memberId===currentMemberData.id)
+        .sort((a,b)=>{
+          const da = a.createdAt ? new Date(a.createdAt) : new Date(0);
+          const db2 = b.createdAt ? new Date(b.createdAt) : new Date(0);
+          return db2 - da;
+        });
+      if (!mine.length) {
+        el.innerHTML = '<div class="empty"><div class="empty-icon">📩</div><h3>কোনো মেসেজ নেই</h3><p>অ্যাডমিন কোনো মেসেজ পাঠাননি</p></div>';
+        return;
+      }
+      el.innerHTML = mine.map(msg=>{
+        let dateStr = '';
+        try { dateStr = msg.createdAt ? new Date(msg.createdAt).toLocaleString('bn-BD') : ''; } catch(e){}
+        return `<div class="p-pay-row" style="align-items:flex-start;flex-direction:column;gap:4px;padding:12px;border-bottom:1px solid var(--border);">
+          <div style="font-size:11px;color:var(--muted);">${dateStr}</div>
+          <div style="font-size:14px;">${msg.text}</div>
+        </div>`;
+      }).join('');
+    } catch(e) {
+      el.innerHTML = '<div class="empty"><h3>লোড করতে সমস্যা হয়েছে</h3></div>';
+    }
+  }
+
+</script>
+</body>
+</html>
