@@ -396,6 +396,7 @@
     <button class="nav-btn" onclick="showPage('dues',this)">⏰ বকেয়া</button>
     <button class="nav-btn" onclick="showPage('reqs',this)">📥 জমার অনুরোধ</button>
     <button class="nav-btn" onclick="showPage('audit',this)">📜 অডিট লগ</button>
+    <button class="nav-btn" onclick="showPage('inv',this)">💼 বিনিয়োগ</button>
     <button class="nav-btn" id="nav-admins" style="display:none;" onclick="showPage('admins',this)">🛡️ অ্যাডমিন</button>
   </div>
 
@@ -406,6 +407,7 @@
     <button class="nav-btn" onclick="showPage('my-receipts',this)">🧾 আমার রিসিট</button>
     <button class="nav-btn" onclick="showPage('my-dues',this)">💰 আমার হিসাব</button>
     <button class="nav-btn" onclick="showPage('pay-send',this)">📲 জমা পাঠান</button>
+    <button class="nav-btn" onclick="showPage('inv',this)">💼 বিনিয়োগ</button>
     <button class="nav-btn" onclick="showPage('member-all-members',this)">👥 সব শেয়ারহোল্ডার</button>
     <button class="nav-btn" onclick="showPage('member-all-payments',this)">📒 সব পেমেন্ট</button>
     <button class="nav-btn" onclick="showPage('member-total-shares',this)">📈 সর্বমোট শেয়ার</button>
@@ -518,6 +520,17 @@
         <div style="margin-top:14px;"><button class="btn btn-primary" id="pr-btn" onclick="submitPayReq()">জমার অনুরোধ পাঠান</button></div>
       </div>
       <div class="section-title" style="margin-top:18px;">আমার অনুরোধ</div><div id="pr-mine"></div>
+    </div>
+
+    <!-- বিনিয়োগ (অ্যাডমিন) -->
+    <div class="page" id="page-inv">
+      <div class="section-title">💼 বিনিয়োগ</div>
+      <div id="inv-list-wrap">
+        <div id="inv-summary" style="margin-bottom:10px;"></div>
+        <button class="btn btn-primary btn-sm" id="inv-add-btn" onclick="openInvForm()">➕ নতুন বিনিয়োগ</button>
+        <div id="inv-list" style="margin-top:12px;"></div>
+      </div>
+      <div id="inv-detail" style="display:none;"></div>
     </div>
 
     <!-- Admin Management (Super Admin only) -->
@@ -815,6 +828,37 @@
       <div style="font-size:13px;font-weight:700;color:var(--primary);margin-bottom:8px;">💳 পেমেন্ট ইতিহাস</div>
       <div id="profile-payments-list"></div>
     </div>
+  </div>
+</div>
+
+<!-- Investment Form Modal -->
+<div class="modal-overlay" id="modal-inv">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title" id="iv-head">💼 বিনিয়োগ</div><button class="close-btn" onclick="closeModal('modal-inv')">✕</button></div>
+    <input type="hidden" id="iv-id">
+    <div class="form-grid">
+      <div class="form-group full"><label>বিনিয়োগের শিরোনাম *</label><input type="text" id="iv-title" placeholder="যেমন: ব্যবসায় বিনিয়োগ"></div>
+      <div class="form-group"><label>যার সাথে বিনিয়োগ (নাম) *</label><input type="text" id="iv-party"></div>
+      <div class="form-group"><label>ফোন</label><input type="tel" id="iv-phone"></div>
+      <div class="form-group full"><label>ঠিকানা</label><input type="text" id="iv-addr"></div>
+      <div class="form-group"><label>আইডি / NID নম্বর</label><input type="text" id="iv-nid"></div>
+      <div class="form-group"><label>বিনিয়োগের পরিমাণ (৳) *</label><input type="number" id="iv-amount"></div>
+      <div class="form-group"><label>তারিখ</label><input type="date" id="iv-date"></div>
+      <div class="form-group"><label>অবস্থা</label><select id="iv-status"><option>চলমান</option><option>সম্পন্ন (ফেরত পেয়েছি)</option><option>সমস্যা</option></select></div>
+      <div class="form-group full"><label>মেয়াদ ও মুনাফা (লেখায়)</label><input type="text" id="iv-period" placeholder="যেমন: ১২ মাস, লাভের ১০%"></div>
+      <div class="form-group full"><label>শর্তাবলী</label><textarea id="iv-terms" style="min-height:140px;"></textarea><button type="button" class="btn btn-sm btn-outline" style="margin-top:6px;" onclick="invTpl()">📝 নমুনা শর্ত বসান</button></div>
+    </div>
+    <div class="form-actions"><button class="btn btn-danger btn-sm" onclick="closeModal('modal-inv')">বাতিল</button><button class="btn btn-primary" onclick="saveInv()">সংরক্ষণ করুন</button></div>
+  </div>
+</div>
+
+<!-- Signature Modal -->
+<div class="modal-overlay" id="modal-sign">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">✍️ সই আঁকুন</div><button class="close-btn" onclick="closeModal('modal-sign')">✕</button></div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">নিচের ঘরে আঙুল দিয়ে সই করুন</div>
+    <canvas id="sign-canvas" width="360" height="180" style="width:100%;border:2px dashed var(--border);border-radius:10px;background:#fff;touch-action:none;"></canvas>
+    <div class="form-actions" style="margin-top:12px;"><button class="btn btn-danger btn-sm" onclick="clearSign()">মুছুন</button><button class="btn btn-primary" onclick="saveSign()">সই সংরক্ষণ</button></div>
   </div>
 </div>
 
@@ -1345,6 +1389,7 @@
     if (p==='admins') renderAdminList();
     if (p==='dues') renderDues();
     if (p==='audit') renderAudit();
+    if (p==='inv') renderInv();
     if (p==='reqs') renderReqs();
     if (p==='my-dues') renderMyDues();
     if (p==='pay-send') initPaySend();
@@ -2187,6 +2232,103 @@
       await updateDoc(doc(db,'payRequests',id), { status: ok ? 'approved' : 'rejected', by: currentUser.email, decidedAt: new Date().toISOString() });
       showToast(ok ? 'অনুমোদিত, পেমেন্ট যোগ হয়েছে ✅' : 'বাতিল করা হয়েছে','success'); renderReqs();
     } catch(e) { console.error(e); showToast('সমস্যা: ' + (e.code||e.message),'error'); }
+  };
+
+  // ===== বিনিয়োগ (শুধু অ্যাডমিন) =====
+  const ie = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  let invs = [], curInv = null, invFilesArr = [], signKind = '';
+  const INV_KINDS = [['partyId','🪪 পক্ষের আইডি কার্ড',0],['partyPhoto','🧑 পক্ষের ছবি',0],['partyDoc','📄 পক্ষের ডকুমেন্ট',1],['partySign','✍️ পক্ষের সই',1],['ourSign','✍️ আমাদের পক্ষের সই (নামসহ)',1],['ourPay','💸 আমাদের পেমেন্টের প্রমাণ (বিকাশ / ব্যাংক)',1]];
+  window.invTpl = () => { document.getElementById('iv-terms').value = '১। বিনিয়োগের পরিমাণ: ৳______, তারিখ: ______।\n২। মেয়াদ: ______ মাস।\n৩। মুনাফা বা লাভের হার / ভাগ: ______।\n৪। মূলধন ও মুনাফা ফেরতের তারিখ: ______।\n৫। দেরিতে পরিশোধ হলে: ______।\n৬। জামানত বা নিশ্চয়তা: ______।\n৭। কোনো পক্ষ শর্ত ভাঙলে অন্য পক্ষ আইনানুগ ব্যবস্থা নিতে পারবে।\n৮। উভয় পক্ষ উপরের শর্তে সম্মত হয়ে সই করলাম।'; };
+  window.renderInv = async () => {
+    document.getElementById('inv-list-wrap').style.display = ''; document.getElementById('inv-detail').style.display = 'none';
+    document.getElementById('inv-add-btn').style.display = currentRole === 'admin' ? '' : 'none';
+    const el = document.getElementById('inv-list'); el.innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    try {
+      const snap = await getDocs(collection(db,'investments'));
+      invs = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.date||'').localeCompare(a.date||''));
+      const run = invs.filter(i => i.status === 'চলমান').reduce((a,i) => a + (+i.amount||0), 0);
+      document.getElementById('inv-summary').innerHTML = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div style="background:#fff;border:1px solid var(--border);border-top:4px solid #1b52c9;border-radius:10px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">মোট বিনিয়োগ</div><b>' + invs.length + 'টি</b></div><div style="background:#fff;border:1px solid var(--border);border-top:4px solid #f5a31a;border-radius:10px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">চলমান টাকা</div><b>৳' + run.toLocaleString('bn-BD') + '</b></div></div>';
+      el.innerHTML = invs.length ? invs.map(i => '<div onclick="openInv(\'' + i.id + '\')" style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:8px;cursor:pointer;"><div style="font-weight:700;">' + ie(i.title) + '</div><div style="font-size:13px;color:var(--muted);">' + ie(i.party) + ' · ৳' + (+i.amount||0).toLocaleString('bn-BD') + ' · ' + ie(i.date||'') + '</div><div style="font-size:12px;margin-top:3px;">' + (i.status === 'চলমান' ? '🟢' : i.status === 'সমস্যা' ? '🔴' : '✅') + ' ' + ie(i.status) + '</div></div>').join('') : '<div class="empty"><h3>কোনো বিনিয়োগ নেই</h3></div>';
+    } catch(e) { el.innerHTML = '<div class="empty"><h3>লোড করা যায়নি: ' + (e.code||e.message) + '</h3></div>'; }
+  };
+  window.openInvForm = (id) => {
+    const i = invs.find(x => x.id === id) || {};
+    const set = (k, v) => { document.getElementById(k).value = v == null ? '' : v; };
+    set('iv-id', i.id||''); set('iv-title', i.title); set('iv-party', i.party); set('iv-phone', i.phone); set('iv-addr', i.addr); set('iv-nid', i.nid); set('iv-amount', i.amount); set('iv-date', i.date || new Date().toISOString().slice(0,10)); set('iv-period', i.period); set('iv-terms', i.terms); document.getElementById('iv-status').value = i.status || 'চলমান';
+    document.getElementById('iv-head').textContent = i.id ? '✏️ বিনিয়োগ সম্পাদনা' : '💼 নতুন বিনিয়োগ';
+    document.getElementById('modal-inv').classList.add('open');
+  };
+  window.saveInv = async () => {
+    const g = k => document.getElementById(k).value.trim();
+    if (!g('iv-title') || !g('iv-party') || !(+g('iv-amount') > 0)) return showToast('শিরোনাম, নাম আর পরিমাণ দিন!','error');
+    const data = { title: g('iv-title'), party: g('iv-party'), phone: g('iv-phone'), addr: g('iv-addr'), amount: +g('iv-amount'), date: g('iv-date'), period: g('iv-period'), status: g('iv-status'), terms: document.getElementById('iv-terms').value };
+    try {
+      const id = g('iv-id');
+      let rid = id;
+      if (id) await updateDoc(doc(db,'investments',id), data); else { const r = await addDoc(collection(db,'investments'), { ...data, by: currentUser.email, createdAt: new Date().toISOString() }); rid = r.id; }
+      await setDoc(doc(db,'invPrivate',rid), { nid: g('iv-nid'), kind: 'nid', invId: rid });
+      data.nid = g('iv-nid');
+      closeModal('modal-inv'); showToast('সংরক্ষিত ✅','success');
+      if (id && curInv && curInv.id === id) { curInv = { ...curInv, ...data }; await renderInv(); document.getElementById('inv-list-wrap').style.display = 'none'; document.getElementById('inv-detail').style.display = ''; renderInvDetail(); } else renderInv();
+    } catch(e) { console.error(e); showToast('সমস্যা: ' + (e.code||e.message),'error'); }
+  };
+  async function loadInvFiles() {
+    const snap = await getDocs(query(collection(db,'invFiles'), where('invId','==',curInv.id)));
+    invFilesArr = snap.docs.map(d => ({ id: d.id, _col: 'invFiles', ...d.data() }));
+    {
+      const sp = await getDocs(query(collection(db,'invPrivate'), where('invId','==',curInv.id)));
+      invFilesArr = invFilesArr.concat(sp.docs.map(d => ({ id: d.id, _col: 'invPrivate', ...d.data() })).filter(f => f.kind !== 'nid'));
+      try { const nd = await getDoc(doc(db,'invPrivate',curInv.id)); curInv.nid = nd.exists() ? nd.data().nid : (curInv.nid || ''); } catch(e) {}
+    }
+    invFilesArr.sort((a,b) => (a.ts||'').localeCompare(b.ts||''));
+  }
+  window.openInv = async (id) => {
+    curInv = invs.find(x => x.id === id); if (!curInv) return;
+    document.getElementById('inv-list-wrap').style.display = 'none'; document.getElementById('inv-detail').style.display = '';
+    document.getElementById('inv-detail').innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    try { await loadInvFiles(); } catch(e) { invFilesArr = []; showToast('ফাইল লোড হয়নি: ' + (e.code||e.message),'error'); }
+    renderInvDetail();
+  };
+  function renderInvDetail() {
+    const adm = currentRole === 'admin', i = curInv, row = (k, v) => v ? '<div style="font-size:13px;margin:3px 0;"><span style="color:var(--muted);">' + k + ':</span> <b>' + ie(v) + '</b></div>' : '';
+    let h = '<button class="btn btn-sm btn-outline" onclick="renderInv()">← ফিরে যান</button>' + (adm ? ' <button class="btn btn-sm btn-primary" onclick="openInvForm(\'' + i.id + '\')">✏️ সম্পাদনা</button> <button class="btn btn-sm btn-danger" onclick="delInv()">🗑️ মুছুন</button>' : '');
+    h += '<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;margin:12px 0;"><div style="font-weight:700;font-size:17px;margin-bottom:6px;">' + ie(i.title) + '</div>' + row('পক্ষ', i.party) + row('ফোন', i.phone) + row('ঠিকানা', i.addr) + row('আইডি নম্বর', i.nid) + row('পরিমাণ', '৳' + (+i.amount||0).toLocaleString('bn-BD')) + row('তারিখ', i.date) + row('মেয়াদ ও মুনাফা', i.period) + row('অবস্থা', i.status) + '</div>';
+    h += '<div style="background:#fffdf6;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;"><div style="font-weight:700;margin-bottom:6px;">📜 শর্তাবলী</div><div style="white-space:pre-wrap;font-size:13px;line-height:1.8;">' + (i.terms ? ie(i.terms) : 'কোনো শর্ত লেখা নেই।') + '</div></div>';
+    INV_KINDS.forEach(([k, title, lab]) => {
+      const fs = invFilesArr.filter(f => f.kind === k), isSign = k.endsWith('Sign');
+      h += '<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;"><div style="font-weight:700;margin-bottom:8px;">' + title + ' (' + fs.length + ')</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;">' + (fs.map(f => '<div style="width:88px;text-align:center;"><img src="' + f.img + '" onclick="viewImg(this.src)" style="width:88px;height:70px;object-fit:' + (isSign ? 'contain;background:#fff' : 'cover') + ';border:1px solid var(--border);border-radius:8px;"><div style="font-size:11px;word-break:break-word;">' + ie(f.label) + '</div>' + (adm ? '<button class="btn btn-sm btn-danger" style="padding:1px 8px;" onclick="delInvFile(\'' + f.id + '\')">🗑️</button>' : '') + '</div>').join('') || '<span style="font-size:12px;color:var(--muted);">এখনো কিছু নেই</span>') + '</div>' + (!adm ? '' : '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' + (lab ? '<input type="text" id="ivl-' + k + '" placeholder="' + (isSign ? 'যার সই (নাম)' : 'নাম / বিবরণ') + '" style="padding:8px;border:1px solid var(--border);border-radius:6px;flex:1;min-width:110px;">' : '') + '<label class="btn btn-sm btn-outline" style="margin:0;">📷 ছবি তুলুন / আপলোড<input type="file" accept="image/*" style="display:none;" onchange="invUpload(\'' + k + '\',this)"></label>' + (isSign ? '<button class="btn btn-sm btn-primary" onclick="openSign(\'' + k + '\')">✍️ আঙুলে আঁকুন</button>' : '') + '</div>') + '</div>';
+    });
+    document.getElementById('inv-detail').innerHTML = h;
+  }
+  async function invSaveFile(kind, img, label) {
+    await addDoc(collection(db, kind === 'partyId' ? 'invPrivate' : 'invFiles'), { invId: curInv.id, kind, label: label || '', img, by: currentUser.email, ts: new Date().toISOString() });
+    await loadInvFiles(); renderInvDetail(); showToast('সংরক্ষিত ✅','success');
+  }
+  const invLabel = k => { const e = document.getElementById('ivl-' + k); return e ? e.value.trim() : ''; };
+  window.invUpload = async (kind, input) => {
+    const f = input.files[0]; if (!f) return;
+    try { showToast('আপলোড হচ্ছে...','success'); await invSaveFile(kind, await compressImg(f, 1000, .7), invLabel(kind)); } catch(e) { console.error(e); showToast('আপলোড হয়নি: ' + (e.code||e.message),'error'); }
+    input.value = '';
+  };
+  window.delInvFile = async (id) => { if (!confirm('এই ফাইল মুছবেন?')) return; try { const ff = invFilesArr.find(x => x.id === id); await deleteDoc(doc(db, ff ? ff._col : 'invFiles', id)); await loadInvFiles(); renderInvDetail(); } catch(e) { showToast('মোছা যায়নি: ' + (e.code||e.message),'error'); } };
+  window.delInv = async () => {
+    if (!curInv || !confirm('"' + curInv.title + '" বিনিয়োগ আর এর সব ফাইল মুছে ফেলবেন? ফেরানো যাবে না।')) return;
+    try { for (const f of invFilesArr) await deleteDoc(doc(db, f._col || 'invFiles', f.id)); try { await deleteDoc(doc(db,'invPrivate',curInv.id)); } catch(_) {} await deleteDoc(doc(db,'investments',curInv.id)); showToast('মুছে ফেলা হয়েছে','success'); curInv = null; renderInv(); } catch(e) { showToast('মোছা যায়নি: ' + (e.code||e.message),'error'); }
+  };
+  // ----- সই আঁকা -----
+  let signCtx = null;
+  function fillSign() { const c = document.getElementById('sign-canvas'); signCtx = c.getContext('2d'); signCtx.fillStyle = '#fff'; signCtx.fillRect(0, 0, c.width, c.height); signCtx.lineWidth = 2.6; signCtx.lineCap = 'round'; signCtx.lineJoin = 'round'; signCtx.strokeStyle = '#0b2a6b'; }
+  window.openSign = (kind) => {
+    signKind = kind; document.getElementById('modal-sign').classList.add('open'); fillSign();
+    const c = document.getElementById('sign-canvas'); if (c.dataset.ready) return; c.dataset.ready = '1';
+    let d = false; const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+    c.addEventListener('pointerdown', e => { d = true; const [x,y] = pos(e); signCtx.beginPath(); signCtx.moveTo(x,y); signCtx.lineTo(x+.1,y+.1); signCtx.stroke(); try { c.setPointerCapture(e.pointerId); } catch(_) {} });
+    c.addEventListener('pointermove', e => { if (!d) return; const [x,y] = pos(e); signCtx.lineTo(x,y); signCtx.stroke(); });
+    ['pointerup','pointercancel','pointerleave'].forEach(t => c.addEventListener(t, () => { d = false; }));
+  };
+  window.clearSign = () => fillSign();
+  window.saveSign = async () => {
+    try { const img = document.getElementById('sign-canvas').toDataURL('image/png'); closeModal('modal-sign'); await invSaveFile(signKind, img, invLabel(signKind)); } catch(e) { showToast('সই সেভ হয়নি: ' + (e.code||e.message),'error'); }
   };
 
   window.closeModal = (id)=>document.getElementById(id).classList.remove('open');
