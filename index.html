@@ -783,6 +783,20 @@
   </div>
 </div>
 
+<!-- Reset Password Modal -->
+<div class="modal-overlay" id="modal-reset-pw">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">🔑 নতুন পাসওয়ার্ড দিন</div><button class="close-btn" onclick="closeModal('modal-reset-pw')">✕</button></div>
+    <div style="padding:4px 2px 10px;font-size:13px;" id="rp-name"></div>
+    <div class="form-group"><label>নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)</label><input type="text" id="rp-pass"></div>
+    <div id="rp-result" style="display:none;margin-top:12px;padding:12px;border-radius:10px;background:#ecfdf5;border:1px solid #16a34a;font-size:13px;line-height:1.7;"></div>
+    <div class="form-actions" style="margin-top:14px;">
+      <button class="btn btn-danger btn-sm" onclick="closeModal('modal-reset-pw')">বন্ধ করুন</button>
+      <button class="btn btn-primary" id="rp-btn" onclick="doResetPw()">পাসওয়ার্ড বদলান</button>
+    </div>
+  </div>
+</div>
+
 <!-- Edit Member Modal -->
 <div class="modal-overlay" id="modal-edit-member">
   <div class="modal">
@@ -1381,7 +1395,7 @@
     grid.innerHTML = members.map(m=>{
       const total = payments.filter(p=>p.memberId===m.id).reduce((s,p)=>s+p.amount,0);
       const av = m.photo?`<img src="${m.photo}" alt="${m.name}">`:m.name[0];
-      return`<div class="member-card"><div class="mc-avatar">${av}</div><div class="mc-name">${m.name}</div><div class="mc-phone">📞 ${m.phone}</div><div class="mc-shares">📊 ${m.shares} শেয়ার</div><div class="mc-total">৳${total.toLocaleString('bn-BD')}</div><div style="font-size:10px;color:var(--muted);">মোট জমা</div><div class="mc-actions"><button class="btn btn-sm btn-outline" onclick="openProfile('${m.id}')">👤 প্রোফাইল</button><button class="btn btn-sm btn-primary" onclick="openEditMember('${m.id}')">✏️ এডিট</button><button class="btn btn-sm btn-danger" onclick="deleteMember('${m.id}')">মুছুন</button></div></div>`;
+      return`<div class="member-card"><div class="mc-avatar">${av}</div><div class="mc-name">${m.name}</div><div class="mc-phone">📞 ${m.phone}</div><div class="mc-shares">📊 ${m.shares} শেয়ার</div><div class="mc-total">৳${total.toLocaleString('bn-BD')}</div><div style="font-size:10px;color:var(--muted);">মোট জমা</div><div class="mc-actions"><button class="btn btn-sm btn-outline" onclick="openProfile('${m.id}')">👤 প্রোফাইল</button><button class="btn btn-sm btn-primary" onclick="openEditMember('${m.id}')">✏️ এডিট</button><button class="btn btn-sm btn-outline" onclick="openResetPw('${m.id}')">🔑</button><button class="btn btn-sm btn-danger" onclick="deleteMember('${m.id}')">মুছুন</button></div></div>`;
     }).join('');
   }
 
@@ -1916,7 +1930,8 @@
     duesRows = members.filter(m => (m.monthly||0) > 0).map(m => {
       let start = base;
       if (m.joinDate) { const d = new Date(m.joinDate); if (!isNaN(d)) start = Math.max(base, d.getFullYear()*12 + d.getMonth()); }
-      const paid = payments.filter(p => p.memberId === m.id && idx(p) >= base).reduce((a,p) => a + p.amount, 0);
+      // যোগদানের সময়ের অতিরিক্ত টাকা (নোটে "অতিরিক্ত" লেখা, শেয়ারপ্রতি ১০০) বকেয়ার হিসাবে ধরা হয় না
+      const paid = payments.filter(p => p.memberId === m.id && idx(p) >= base).reduce((a,p) => a + (/অতিরিক্ত/.test(p.note||'') ? Math.max(0, p.amount - 100*(m.shares||1)) : p.amount), 0);
       const expected = Math.max(0, lastDue - start + 1) * m.monthly;
       const due = Math.max(0, expected - paid);
       const covered = start - 1 + Math.floor(paid / m.monthly); // শেষ যে মাস পর্যন্ত জমা পূর্ণ
@@ -1945,6 +1960,47 @@
     const txt = 'বকেয়া তালিকা (' + duesLabel + ' পর্যন্ত)\n' + dr.map((r,i) => (i+1)+'. '+r.m.name+' — ৳'+r.due+' ('+r.mo+' মাস)').join('\n') + '\nমোট: ৳' + dr.reduce((a,r)=>a+r.due,0);
     if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('তালিকা কপি হয়েছে ✅','success')).catch(() => prompt('কপি করুন:', txt));
     else prompt('কপি করুন:', txt);
+  };
+
+  // ===== অ্যাডমিন থেকে সদস্যের পাসওয়ার্ড বদল (Vercel ফাংশন /api/reset) =====
+  let resetTargetId = null;
+  function genPass() { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let p = ''; for (let i = 0; i < 8; i++) p += c[Math.floor(Math.random() * c.length)]; return p; }
+  function waTo(phone, msg) {
+    let ph = (phone||'').replace(/\D/g,''); if (!ph) return '';
+    if (ph.startsWith('0')) ph = '88' + ph; else if (ph.length === 10) ph = '880' + ph;
+    return 'https://wa.me/' + ph + '?text=' + encodeURIComponent(msg);
+  }
+  window.openResetPw = (id) => {
+    const m = members.find(x => x.id === id); if (!m) return;
+    resetTargetId = id;
+    document.getElementById('rp-name').textContent = m.name + ' (' + (m.email || 'ইমেইল নেই') + ')';
+    document.getElementById('rp-pass').value = genPass();
+    document.getElementById('rp-result').style.display = 'none';
+    document.getElementById('rp-btn').textContent = 'পাসওয়ার্ড বদলান';
+    document.getElementById('modal-reset-pw').classList.add('open');
+  };
+  window.doResetPw = async () => {
+    const m = members.find(x => x.id === resetTargetId); if (!m) return;
+    if (!m.email) return showToast('এই সদস্যের ইমেইল নেই!','error');
+    const pw = document.getElementById('rp-pass').value.trim();
+    if (pw.length < 6) return showToast('পাসওয়ার্ড কমপক্ষে ৬ অক্ষর দিন!','error');
+    const btn = document.getElementById('rp-btn'); btn.disabled = true; btn.textContent = 'হচ্ছে...';
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const r = await fetch('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ targetEmail: m.email, newPassword: pw }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      const msg = 'আসসালামু আলাইকুম ' + m.name + '। আহবাব অ্যাপে আপনার লগইন:\nইমেইল: ' + m.email + '\nপাসওয়ার্ড: ' + pw + '\nঢুকে পাসওয়ার্ড বদলে নেবেন।';
+      const link = waTo(m.phone, msg);
+      const res = document.getElementById('rp-result');
+      res.innerHTML = '✅ ' + (j.created ? 'নতুন লগইন তৈরি হয়েছে' : 'পাসওয়ার্ড বদলেছে') + '।<br>ইমেইল: <b>' + m.email + '</b><br>পাসওয়ার্ড: <b>' + pw + '</b>' + (link ? '<br><a class="btn btn-sm btn-success" target="_blank" href="' + link + '" style="margin-top:8px;display:inline-block;">💬 WhatsApp-এ পাঠান</a>' : '');
+      res.style.display = 'block';
+      showToast('পাসওয়ার্ড বদলানো হয়েছে ✅','success');
+    } catch(e) {
+      console.error(e);
+      showToast('সমস্যা: ' + e.message,'error');
+    }
+    btn.disabled = false; btn.textContent = 'আবার বদলান';
   };
 
   window.closeModal = (id)=>document.getElementById(id).classList.remove('open');
