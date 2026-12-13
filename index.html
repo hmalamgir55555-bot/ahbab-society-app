@@ -394,6 +394,8 @@
     <button class="nav-btn" onclick="showPage('comments',this)">💬 মন্তব্য</button>
     <button class="nav-btn" onclick="showPage('messages',this)">📩 মেসেজ পাঠান</button>
     <button class="nav-btn" onclick="showPage('dues',this)">⏰ বকেয়া</button>
+    <button class="nav-btn" onclick="showPage('reqs',this)">📥 জমার অনুরোধ</button>
+    <button class="nav-btn" onclick="showPage('audit',this)">📜 অডিট লগ</button>
     <button class="nav-btn" id="nav-admins" style="display:none;" onclick="showPage('admins',this)">🛡️ অ্যাডমিন</button>
   </div>
 
@@ -402,6 +404,8 @@
     <button class="nav-btn active" onclick="showPage('my-profile',this)">👤 আমার প্রোফাইল</button>
     <button class="nav-btn" onclick="showPage('my-payments',this)">💰 আমার পেমেন্ট</button>
     <button class="nav-btn" onclick="showPage('my-receipts',this)">🧾 আমার রিসিট</button>
+    <button class="nav-btn" onclick="showPage('my-dues',this)">💰 আমার হিসাব</button>
+    <button class="nav-btn" onclick="showPage('pay-send',this)">📲 জমা পাঠান</button>
     <button class="nav-btn" onclick="showPage('member-all-members',this)">👥 সব শেয়ারহোল্ডার</button>
     <button class="nav-btn" onclick="showPage('member-all-payments',this)">📒 সব পেমেন্ট</button>
     <button class="nav-btn" onclick="showPage('member-total-shares',this)">📈 সর্বমোট শেয়ার</button>
@@ -483,6 +487,30 @@
       <div id="dues-summary" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;"></div>
       <div style="margin-bottom:12px;"><button class="btn btn-outline btn-sm" onclick="copyDuesList()">📋 বকেয়ার তালিকা কপি</button></div>
       <div id="dues-list"></div>
+    </div>
+
+    <!-- অডিট লগ -->
+    <div class="page" id="page-audit"><div class="section-title">📜 অডিট লগ</div><div style="font-size:12px;color:var(--muted);margin-bottom:10px;">কে কী যোগ, বদল বা মুছেছে (সর্বশেষ ১৫০টি)</div><div id="audit-list"></div></div>
+
+    <!-- জমার অনুরোধ (অ্যাডমিন) -->
+    <div class="page" id="page-reqs"><div class="section-title">📥 জমার অনুরোধ</div><div id="reqs-list"></div></div>
+
+    <!-- আমার হিসাব (সদস্য) -->
+    <div class="page" id="page-my-dues"><div class="section-title">💰 আমার হিসাব</div><div id="my-dues-body"></div></div>
+
+    <!-- জমা পাঠান (সদস্য) -->
+    <div class="page" id="page-pay-send">
+      <div class="section-title">📲 জমা পাঠান</div>
+      <div class="card" style="padding:16px;">
+        <div class="form-group"><label>মাধ্যম</label><select id="pr-method"><option>বিকাশ</option><option>নগদ</option><option>রকেট</option><option>ব্যাংক</option><option>অন্যান্য</option></select></div>
+        <div class="form-group" style="margin-top:10px;"><label>টাকার পরিমাণ *</label><input type="number" id="pr-amount" placeholder="যেমন 1000"></div>
+        <div class="form-group" style="margin-top:10px;"><label>কোন মাসের জমা</label><select id="pr-month"></select></div>
+        <div class="form-group" style="margin-top:10px;"><label>বছর</label><input type="number" id="pr-year"></div>
+        <div class="form-group" style="margin-top:10px;"><label>TrxID / রেফারেন্স (ব্যাংকে না থাকলে ফাঁকা রাখুন)</label><input type="text" id="pr-trx"></div>
+        <div class="form-group" style="margin-top:10px;"><label>স্ক্রিনশট / রসিদের ছবি *</label><input type="file" id="pr-img" accept="image/*"></div>
+        <div style="margin-top:14px;"><button class="btn btn-primary" id="pr-btn" onclick="submitPayReq()">জমার অনুরোধ পাঠান</button></div>
+      </div>
+      <div class="section-title" style="margin-top:18px;">আমার অনুরোধ</div><div id="pr-mine"></div>
     </div>
 
     <!-- Admin Management (Super Admin only) -->
@@ -957,7 +985,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail, updatePassword, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
-  import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, setDoc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+  import { getFirestore, collection, addDoc as _addDoc, getDocs, deleteDoc as _deleteDoc, doc, query, orderBy, setDoc as _setDoc, getDoc, updateDoc as _updateDoc, where } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAgUOo-OmXU5LXP32ECkNOTF7zybG0fwqI",
@@ -971,6 +999,27 @@
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
   const db = getFirestore(app);
+  // ===== অডিট লগ: অ্যাডমিনের প্রতিটি লেখা/বদল/মোছা নিজে থেকে রেকর্ড হয় =====
+  const SKIP_AUDIT = ['auditLogs','presence','payRequests','invFiles','comments'];
+  function auditDetail(col, d) {
+    if (!d) return '';
+    const o = []; 
+    if (d.memberId) { const mm = members.find(x => x.id === d.memberId); if (mm) o.push(mm.name); }
+    ['name','title','partyName','email','amount','month','year','status','shares','monthly'].forEach(k => { if (d[k] !== undefined && d[k] !== '') o.push(k + ': ' + d[k]); });
+    return o.join(' · ').slice(0, 250);
+  }
+  async function writeAudit(action, ref, data) {
+    try {
+      if (!currentUser || currentRole !== 'admin') return;
+      const path = String(ref.path || ''); const col = path.split('/')[0];
+      if (SKIP_AUDIT.includes(col)) return;
+      await _addDoc(collection(db,'auditLogs'), { ts: new Date().toISOString(), by: currentUser.email, action, col, path, detail: auditDetail(col, data) });
+    } catch(e) {}
+  }
+  const addDoc = async (ref, data) => { const r = await _addDoc(ref, data); writeAudit('যোগ', r, data); return r; };
+  const setDoc = async (ref, data, opt) => { const r = await _setDoc(ref, data, opt); writeAudit('সেট', ref, data); return r; };
+  const updateDoc = async (ref, data) => { const r = await _updateDoc(ref, data); writeAudit('বদল', ref, data); return r; };
+  const deleteDoc = async (ref) => { let snap = null; try { snap = (await getDoc(ref)).data(); } catch(e) {} const r = await _deleteDoc(ref); writeAudit('মোছা', ref, snap); return r; };
 
   // ADMIN EMAILS - এখানে Admin এর ইমেইল যোগ করুন
   const ADMIN_EMAILS = ['hmalamgir55555@gmail.com', 'sayedbintaj27@gmail.com', 'nomansiddique8688@gmail.com'];
@@ -1288,6 +1337,10 @@
     if (p==='total-shares') renderTotalShares();
     if (p==='admins') renderAdminList();
     if (p==='dues') renderDues();
+    if (p==='audit') renderAudit();
+    if (p==='reqs') renderReqs();
+    if (p==='my-dues') renderMyDues();
+    if (p==='pay-send') initPaySend();
     if (p==='member-all-members') renderMemberAllMembers();
     if (p==='member-all-payments') renderMemberAllPayments();
     if (p==='member-total-shares') renderTotalShares();
@@ -2001,6 +2054,109 @@
       showToast('সমস্যা: ' + e.message,'error');
     }
     btn.disabled = false; btn.textContent = 'আবার বদলান';
+  };
+
+  // ===== ছবি ছোট করা =====
+  function compressImg(file, max=900, q=.7) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = e => { const i = new Image(); i.onload = () => {
+        const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas');
+        c.width = Math.round(i.width * k); c.height = Math.round(i.height * k);
+        c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+        let o = c.toDataURL('image/jpeg', q); if (o.length > 350000) o = c.toDataURL('image/jpeg', .5); res(o);
+      }; i.onerror = rej; i.src = e.target.result; };
+      r.onerror = rej; r.readAsDataURL(file);
+    });
+  }
+  window.viewImg = (src) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:9999;display:flex;align-items:center;justify-content:center;padding:10px;'; d.innerHTML = '<img src="' + src + '" style="max-width:100%;max-height:100%;border-radius:8px;">'; d.onclick = () => d.remove(); document.body.appendChild(d); };
+  const fmtTs = t => { try { return new Date(t).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' }); } catch(e) { return t; } };
+
+  // ===== অডিট লগ পেজ =====
+  window.renderAudit = async () => {
+    const el = document.getElementById('audit-list'); el.innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    try {
+      const snap = await getDocs(collection(db,'auditLogs'));
+      const rows = snap.docs.map(d => d.data()).sort((a,b) => (b.ts||'').localeCompare(a.ts||'')).slice(0,150);
+      el.innerHTML = rows.length ? rows.map(r => '<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;"><div><b>' + r.action + '</b> · ' + (r.col||'') + '</div><div style="color:var(--muted);font-size:12px;">' + (r.detail||'') + '</div><div style="font-size:11px;color:var(--muted);margin-top:3px;">' + fmtTs(r.ts) + ' · ' + (r.by||'') + '</div></div>').join('') : '<div class="empty"><h3>এখনো কোনো রেকর্ড নেই</h3></div>';
+    } catch(e) { el.innerHTML = '<div class="empty"><h3>লোড করা যায়নি: ' + (e.code||e.message) + '</h3></div>'; }
+  };
+
+  // ===== সদস্য: আমার হিসাব =====
+  let myDuesLoaded = false;
+  window.renderMyDues = async () => {
+    const el = document.getElementById('my-dues-body'), m = currentMemberData;
+    if (!m) { el.innerHTML = '<div class="empty"><h3>আপনার সদস্য প্রোফাইল পাওয়া যায়নি</h3></div>'; return; }
+    if (!(m.monthly > 0)) { el.innerHTML = '<div class="empty"><h3>আপনার মাসিক জমা ঠিক করা নেই, অ্যাডমিনকে জানান</h3></div>'; return; }
+    if (!myDuesLoaded) { myDuesLoaded = true; try { const d = await getDoc(doc(db,'settings','duesStart')); if (d.exists()) duesStart = { month: d.data().month, year: d.data().year }; } catch(e) {} }
+    const base = duesStart.year*12 + duesStart.month, now = new Date(), cur = now.getFullYear()*12 + now.getMonth();
+    const lastDue = now.getDate() > DUE_DAY ? cur - 1 : cur - 2;
+    const idx = p => { const mi = months.indexOf(p.month); if (mi >= 0) return (+p.year)*12 + mi; const d = new Date(p.date); return isNaN(d) ? base : d.getFullYear()*12 + d.getMonth(); };
+    let start = base; if (m.joinDate) { const d = new Date(m.joinDate); if (!isNaN(d)) start = Math.max(base, d.getFullYear()*12 + d.getMonth()); }
+    const paid = payments.filter(p => p.memberId === m.id && idx(p) >= base).reduce((a,p) => a + (/অতিরিক্ত/.test(p.note||'') ? Math.max(0, p.amount - 100*(m.shares||1)) : p.amount), 0);
+    const due = Math.max(0, Math.max(0, lastDue - start + 1) * m.monthly - paid);
+    const covered = start - 1 + Math.floor(paid / m.monthly);
+    const tk = n => '৳' + n.toLocaleString('bn-BD');
+    let cal = '';
+    for (let k = start; k <= cur; k++) {
+      const ok = k <= covered, late = !ok && k <= lastDue;
+      cal += '<div style="text-align:center;padding:8px 4px;border-radius:8px;font-size:12px;background:' + (ok ? '#dcfce7' : late ? '#fee2e2' : '#fff7e0') + ';">' + months[k % 12] + '<br>' + (ok ? '✅' : late ? '🔴' : '🟡') + '</div>';
+    }
+    el.innerHTML = '<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px;"><div style="font-weight:700;font-size:16px;">' + m.name + '</div><div style="font-size:13px;color:var(--muted);margin:4px 0 10px;">মাসিক ' + tk(m.monthly) + ' · হিসাব শুরু ' + monthLabel(start) + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div style="background:#eff6ff;border-radius:10px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">মোট জমা (শুরু থেকে)</div><b>' + tk(paid) + '</b></div><div style="background:' + (due ? '#fee2e2' : '#dcfce7') + ';border-radius:10px;padding:10px;text-align:center;"><div style="font-size:11px;color:var(--muted);">মেয়াদোত্তীর্ণ বকেয়া</div><b>' + (due ? tk(due) : '✅ নেই') + '</b></div></div>'
+      + '<div style="font-size:13px;margin-top:10px;">' + (due ? '🔴 ' + Math.ceil(due / m.monthly) + ' মাসের জমা বাকি, দ্রুত জমা দিন।' : covered >= cur ? '✅ চলতি মাস পর্যন্ত পরিশোধিত।' : '🟡 পরের শেষ তারিখ: ২০ ' + months[(covered + 2) % 12]) + '</div></div>'
+      + '<div style="font-weight:700;margin:6px 0;">মাসওয়ারি অবস্থা</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">' + cal + '</div>';
+  };
+
+  // ===== সদস্য: জমা পাঠান =====
+  window.initPaySend = async () => {
+    const ms = document.getElementById('pr-month');
+    if (!ms.dataset.ready) { ms.innerHTML = months.map(m => '<option>' + m + '</option>').join(''); const n = new Date(); ms.value = months[n.getMonth()]; document.getElementById('pr-year').value = n.getFullYear(); ms.dataset.ready = '1'; }
+    const box = document.getElementById('pr-mine'); if (!currentUser) return;
+    try {
+      const snap = await getDocs(query(collection(db,'payRequests'), where('email','==',currentUser.email)));
+      const rows = snap.docs.map(d => d.data()).sort((a,b) => (b.createdAt||'').localeCompare(a.createdAt||''));
+      const st = { pending: '⏳ অপেক্ষায়', approved: '✅ অনুমোদিত', rejected: '❌ বাতিল' };
+      box.innerHTML = rows.length ? rows.map(r => '<div style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;">৳' + r.amount + ' · ' + r.method + ' · ' + r.month + ' ' + r.year + '<br><b>' + (st[r.status]||r.status) + '</b></div>').join('') : '<div style="font-size:13px;color:var(--muted);">কোনো অনুরোধ নেই</div>';
+    } catch(e) { box.innerHTML = ''; }
+  };
+  window.submitPayReq = async () => {
+    const m = currentMemberData; if (!m) return showToast('সদস্য প্রোফাইল পাওয়া যায়নি!','error');
+    const amount = +document.getElementById('pr-amount').value, f = document.getElementById('pr-img').files[0];
+    if (!(amount > 0)) return showToast('টাকার পরিমাণ দিন!','error');
+    if (!f) return showToast('স্ক্রিনশট বা রসিদের ছবি দিন!','error');
+    const btn = document.getElementById('pr-btn'); btn.disabled = true; btn.textContent = 'পাঠানো হচ্ছে...';
+    try {
+      const img = await compressImg(f);
+      await addDoc(collection(db,'payRequests'), { memberId: m.id, name: m.name, email: currentUser.email, amount, method: document.getElementById('pr-method').value, month: document.getElementById('pr-month').value, year: String(document.getElementById('pr-year').value), trx: document.getElementById('pr-trx').value.trim(), img, status: 'pending', createdAt: new Date().toISOString() });
+      document.getElementById('pr-amount').value = ''; document.getElementById('pr-trx').value = ''; document.getElementById('pr-img').value = '';
+      showToast('অনুরোধ পাঠানো হয়েছে ✅ অ্যাডমিন যাচাই করবে','success'); initPaySend();
+    } catch(e) { console.error(e); showToast('পাঠানো যায়নি: ' + (e.code||e.message),'error'); }
+    btn.disabled = false; btn.textContent = 'জমার অনুরোধ পাঠান';
+  };
+
+  // ===== অ্যাডমিন: জমার অনুরোধ =====
+  let reqRows = [];
+  window.renderReqs = async () => {
+    const el = document.getElementById('reqs-list'); el.innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    try {
+      const snap = await getDocs(collection(db,'payRequests'));
+      reqRows = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (a.status==='pending'?0:1) - (b.status==='pending'?0:1) || (b.createdAt||'').localeCompare(a.createdAt||'')).slice(0,60);
+      const st = { pending: '⏳ অপেক্ষায়', approved: '✅ অনুমোদিত', rejected: '❌ বাতিল' };
+      el.innerHTML = reqRows.length ? reqRows.map(r => '<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;"><div style="display:flex;gap:10px;"><img src="' + r.img + '" onclick="viewImg(this.src)" style="width:80px;height:80px;object-fit:cover;border-radius:8px;"><div style="flex:1;font-size:13px;"><b>' + r.name + '</b><br>৳' + r.amount + ' · ' + r.method + '<br>' + r.month + ' ' + r.year + (r.trx ? '<br>TrxID: ' + r.trx : '') + '<br><span style="font-size:11px;color:var(--muted);">' + fmtTs(r.createdAt) + '</span></div></div><div style="margin-top:8px;display:flex;gap:6px;align-items:center;">' + (r.status === 'pending' ? '<button class="btn btn-sm btn-success" onclick="decideReq(\'' + r.id + '\',true)">✅ অনুমোদন</button><button class="btn btn-sm btn-danger" onclick="decideReq(\'' + r.id + '\',false)">❌ বাতিল</button>' : '<b>' + (st[r.status]||r.status) + '</b>') + '</div></div>').join('') : '<div class="empty"><h3>কোনো অনুরোধ নেই</h3></div>';
+    } catch(e) { el.innerHTML = '<div class="empty"><h3>লোড করা যায়নি: ' + (e.code||e.message) + '</h3></div>'; }
+  };
+  window.decideReq = async (id, ok) => {
+    const r = reqRows.find(x => x.id === id); if (!r) return;
+    if (!confirm((ok ? 'অনুমোদন দিলে পেমেন্ট খাতায় উঠে যাবে।' : 'অনুরোধ বাতিল করবেন?') + '\n' + r.name + ' · ৳' + r.amount)) return;
+    try {
+      if (ok) {
+        const data = { memberId: r.memberId, amount: r.amount, month: r.month, year: r.year, date: new Date().toISOString().slice(0,10), note: 'অনলাইন জমা (' + r.method + (r.trx ? ' · ' + r.trx : '') + ')', createdAt: new Date().toISOString() };
+        const ref = await addDoc(collection(db,'payments'), data); payments.push({ id: ref.id, ...data }); renderAll();
+      }
+      await updateDoc(doc(db,'payRequests',id), { status: ok ? 'approved' : 'rejected', by: currentUser.email, decidedAt: new Date().toISOString() });
+      showToast(ok ? 'অনুমোদিত, পেমেন্ট যোগ হয়েছে ✅' : 'বাতিল করা হয়েছে','success'); renderReqs();
+    } catch(e) { console.error(e); showToast('সমস্যা: ' + (e.code||e.message),'error'); }
   };
 
   window.closeModal = (id)=>document.getElementById(id).classList.remove('open');
