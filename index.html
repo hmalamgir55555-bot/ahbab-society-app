@@ -400,6 +400,9 @@
     <button class="nav-btn" onclick="showPage('ledger',this)">📒 হিসাব খাতা</button>
     <button class="nav-btn" onclick="showPage('div',this)">🎁 লভ্যাংশ</button>
     <button class="nav-btn" onclick="showPage('report',this)">📄 রিপোর্ট</button>
+    <button class="nav-btn" onclick="showPage('notice',this)">📢 ঘোষণা</button>
+    <button class="nav-btn" onclick="showPage('minutes',this)">📝 কার্যবিবরণী</button>
+    <button class="nav-btn" onclick="showPage('polls',this)">🗳️ ভোট</button>
     <button class="nav-btn" id="nav-admins" style="display:none;" onclick="showPage('admins',this)">🛡️ অ্যাডমিন</button>
   </div>
 
@@ -414,6 +417,9 @@
     <button class="nav-btn" onclick="showPage('ledger',this)">📒 হিসাব খাতা</button>
     <button class="nav-btn" onclick="showPage('div',this)">🎁 লভ্যাংশ</button>
     <button class="nav-btn" onclick="showPage('report',this)">📄 রিপোর্ট</button>
+    <button class="nav-btn" onclick="showPage('notice',this)">📢 ঘোষণা</button>
+    <button class="nav-btn" onclick="showPage('minutes',this)">📝 কার্যবিবরণী</button>
+    <button class="nav-btn" onclick="showPage('polls',this)">🗳️ ভোট</button>
     <button class="nav-btn" onclick="showPage('member-all-members',this)">👥 সব শেয়ারহোল্ডার</button>
     <button class="nav-btn" onclick="showPage('member-all-payments',this)">📒 সব পেমেন্ট</button>
     <button class="nav-btn" onclick="showPage('member-total-shares',this)">📈 সর্বমোট শেয়ার</button>
@@ -556,6 +562,15 @@
     <div class="page" id="page-report"><div class="section-title">📄 মাসিক রিপোর্ট</div>
       <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><select id="rp-m" style="padding:10px;border:1px solid var(--border);border-radius:6px;"></select><input type="number" id="rp-y" style="padding:10px;border:1px solid var(--border);border-radius:6px;width:90px;"><button class="btn btn-primary btn-sm" onclick="makeReport()">রিপোর্ট বানান</button></div>
       <div id="rp-out"></div></div>
+
+    <!-- ঘোষণা -->
+    <div class="page" id="page-notice"><div class="section-title">📢 ঘোষণা বোর্ড</div><button class="btn btn-primary btn-sm" id="nt-add" onclick="openNotice()" style="margin-bottom:10px;">➕ নতুন ঘোষণা</button><div id="nt-list"></div></div>
+
+    <!-- কার্যবিবরণী -->
+    <div class="page" id="page-minutes"><div class="section-title">📝 কার্যবিবরণী ও সিদ্ধান্ত</div><button class="btn btn-primary btn-sm" id="mn-add" onclick="openMin()" style="margin-bottom:10px;">➕ নতুন কার্যবিবরণী</button><div id="mn-list"></div></div>
+
+    <!-- ভোট -->
+    <div class="page" id="page-polls"><div class="section-title">🗳️ ভোট ও জরিপ</div><button class="btn btn-primary btn-sm" id="pl-add" onclick="openPoll()" style="margin-bottom:10px;">➕ নতুন ভোট</button><div id="pl-list"></div></div>
 
     <!-- Admin Management (Super Admin only) -->
     <div class="page" id="page-admins">
@@ -855,6 +870,33 @@
   </div>
 </div>
 
+<!-- Notice Modal -->
+<div class="modal-overlay" id="modal-notice"><div class="modal">
+  <div class="modal-header"><div class="modal-title">📢 নতুন ঘোষণা</div><button class="close-btn" onclick="closeModal('modal-notice')">✕</button></div>
+  <div class="form-group"><label>শিরোনাম *</label><input type="text" id="nt-title"></div>
+  <div class="form-group" style="margin-top:8px;"><label>বিস্তারিত</label><textarea id="nt-text" style="min-height:110px;"></textarea></div>
+  <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px;"><input type="checkbox" id="nt-pin"> 📌 হোমে ওপরে আটকে রাখুন</label>
+  <div class="form-actions"><button class="btn btn-danger btn-sm" onclick="closeModal('modal-notice')">বাতিল</button><button class="btn btn-primary" onclick="saveNotice()">প্রকাশ করুন</button></div>
+</div></div>
+
+<!-- Minutes Modal -->
+<div class="modal-overlay" id="modal-min"><div class="modal">
+  <div class="modal-header"><div class="modal-title">📝 কার্যবিবরণী</div><button class="close-btn" onclick="closeModal('modal-min')">✕</button></div>
+  <div class="form-group"><label>বিষয় / মিটিংয়ের নাম *</label><input type="text" id="mn-title"></div>
+  <div class="form-group" style="margin-top:8px;"><label>তারিখ</label><input type="date" id="mn-date"></div>
+  <div class="form-group" style="margin-top:8px;"><label>উপস্থিত সদস্য</label><textarea id="mn-att" style="min-height:60px;" placeholder="নামগুলো কমা দিয়ে লিখুন"></textarea></div>
+  <div class="form-group" style="margin-top:8px;"><label>আলোচনা ও সিদ্ধান্ত *</label><textarea id="mn-dec" style="min-height:150px;" placeholder="১। ...&#10;২। ..."></textarea></div>
+  <div class="form-actions"><button class="btn btn-danger btn-sm" onclick="closeModal('modal-min')">বাতিল</button><button class="btn btn-primary" onclick="saveMin()">সংরক্ষণ</button></div>
+</div></div>
+
+<!-- Poll Modal -->
+<div class="modal-overlay" id="modal-poll"><div class="modal">
+  <div class="modal-header"><div class="modal-title">🗳️ নতুন ভোট</div><button class="close-btn" onclick="closeModal('modal-poll')">✕</button></div>
+  <div class="form-group"><label>প্রশ্ন / প্রস্তাব *</label><input type="text" id="pl-q" placeholder="যেমন: মিটিং শুক্রবার না শনিবার?"></div>
+  <div class="form-group" style="margin-top:8px;"><label>অপশন (প্রতি লাইনে একটা, কমপক্ষে ২টা) *</label><textarea id="pl-opts" style="min-height:90px;" placeholder="হ্যাঁ&#10;না"></textarea></div>
+  <div class="form-actions"><button class="btn btn-danger btn-sm" onclick="closeModal('modal-poll')">বাতিল</button><button class="btn btn-primary" onclick="savePoll()">চালু করুন</button></div>
+</div></div>
+
 <!-- Ledger Modal -->
 <div class="modal-overlay" id="modal-ledger"><div class="modal">
   <div class="modal-header"><div class="modal-title">📒 আয় / ব্যয় যোগ</div><button class="close-btn" onclick="closeModal('modal-ledger')">✕</button></div>
@@ -1101,7 +1143,7 @@
   const auth = getAuth(app);
   const db = getFirestore(app);
   // ===== অডিট লগ: অ্যাডমিনের প্রতিটি লেখা/বদল/মোছা নিজে থেকে রেকর্ড হয় =====
-  const SKIP_AUDIT = ['auditLogs','presence','payRequests','invFiles','comments'];
+  const SKIP_AUDIT = ['auditLogs','presence','payRequests','invFiles','comments','pollVotes'];
   function auditDetail(col, d) {
     if (!d) return '';
     const o = []; 
@@ -1441,6 +1483,10 @@
     if (p==='audit') renderAudit();
     if (p==='inv') renderInv();
     if (p==='ledger') renderLedger();
+    if (p==='notice') renderNotices();
+    if (p==='minutes') renderMins();
+    if (p==='polls') renderPolls();
+    if (p==='dashboard' || p==='my-profile') showBanner(p);
     if (p==='div') initDiv();
     if (p==='report') initReport();
     if (p==='reqs') renderReqs();
@@ -2455,6 +2501,69 @@
     lastShare = '📄 আহবাব বিজনেস সোসাইটি\n' + months[mi] + ' ' + yr + ' এর রিপোর্ট\n\n💰 সদস্যদের জমা: ' + tkb(mem) + ' (' + payers + ' জন, মোট সদস্য ' + members.length + ')\n🟢 অন্যান্য আয়: ' + tkb(inc) + '\n🔴 ব্যয়: ' + tkb(exp) + '\n💼 নতুন বিনিয়োগ: ' + tkb(iv) + (im.length ? ' (' + im.length + 'টি)' : '') + '\n↩️ বিনিয়োগ থেকে ফেরত আসল: ' + tkb(ret) + '\n📈 মুনাফা পেয়েছি: ' + tkb(prf) + '\n\n🏦 এখন হাতে নগদ ও ব্যাংকে: ' + tkb(c.cash) + '\n💼 মোট বিনিয়োগ: ' + tkb(c.invd);
     document.getElementById('rp-out').innerHTML = '<div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;white-space:pre-wrap;font-size:14px;line-height:1.9;">' + ie(lastShare) + '</div><div style="margin-top:10px;display:flex;gap:6px;"><button class="btn btn-sm btn-success" onclick="shareLast()">💬 WhatsApp-এ পাঠান</button><button class="btn btn-sm btn-outline" onclick="copyLast()">📋 কপি</button></div>';
   };
+
+  // ===== ঘোষণা, কার্যবিবরণী, ভোট =====
+  const loadCol = async (n, key) => { try { const sn = await getDocs(collection(db, n)); return sn.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => String(b[key]||'').localeCompare(String(a[key]||''))); } catch(e) { return null; } };
+  const isAdm = () => currentRole === 'admin';
+  const failBox = e => '<div class="empty"><h3>লোড করা যায়নি</h3></div>';
+  // ঘোষণা
+  window.renderNotices = async () => {
+    document.getElementById('nt-add').style.display = isAdm() ? '' : 'none';
+    const el = document.getElementById('nt-list'); el.innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    const rows = await loadCol('notices','ts'); if (!rows) { el.innerHTML = failBox(); return; }
+    rows.sort((a,b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+    window.__notices = rows;
+    el.innerHTML = rows.length ? rows.map(n => '<div style="background:' + (n.pinned ? '#fffbea' : '#fff') + ';border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;"><div style="font-weight:700;">' + (n.pinned ? '📌 ' : '') + ie(n.title) + '</div><div style="white-space:pre-wrap;font-size:14px;line-height:1.8;margin:6px 0;">' + ie(n.text) + '</div><div style="font-size:11px;color:var(--muted);">' + ie((n.ts||'').slice(0,10)) + '</div><div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;"><button class="btn btn-sm btn-success" onclick="shareNotice(\'' + n.id + '\')">💬 শেয়ার</button>' + (isAdm() ? '<button class="btn btn-sm btn-outline" onclick="togglePin(\'' + n.id + '\',' + (n.pinned ? 'false' : 'true') + ')">' + (n.pinned ? 'আনপিন' : '📌 পিন') + '</button><button class="btn btn-sm btn-danger" onclick="delNotice(\'' + n.id + '\')">🗑️</button>' : '') + '</div></div>').join('') : '<div class="empty"><h3>কোনো ঘোষণা নেই</h3></div>';
+  };
+  window.shareNotice = (id) => { const n = (window.__notices||[]).find(x => x.id === id); if (n) waShare('📢 আহবাব বিজনেস সোসাইটি\n' + n.title + '\n\n' + (n.text||'')); };
+  window.openNotice = () => { ['nt-title','nt-text'].forEach(k => document.getElementById(k).value = ''); document.getElementById('nt-pin').checked = false; document.getElementById('modal-notice').classList.add('open'); };
+  window.saveNotice = async () => { const t = document.getElementById('nt-title').value.trim(); if (!t) return showToast('শিরোনাম দিন!','error'); try { await addDoc(collection(db,'notices'), { title: t, text: document.getElementById('nt-text').value, pinned: document.getElementById('nt-pin').checked, by: currentUser.email, ts: new Date().toISOString() }); closeModal('modal-notice'); showToast('প্রকাশিত ✅','success'); renderNotices(); } catch(e) { showToast('সমস্যা: ' + (e.code||e.message),'error'); } };
+  window.togglePin = async (id, v) => { try { await updateDoc(doc(db,'notices',id), { pinned: v }); renderNotices(); } catch(e) { showToast('সমস্যা','error'); } };
+  window.delNotice = async (id) => { if (!confirm('এই ঘোষণা মুছবেন?')) return; try { await deleteDoc(doc(db,'notices',id)); renderNotices(); } catch(e) { showToast('মোছা যায়নি','error'); } };
+  async function showBanner(p) {
+    const host = document.getElementById('page-' + p); if (!host) return;
+    const rows = await loadCol('notices','ts'); const n = rows && rows.find(x => x.pinned); let b = document.getElementById('nb-' + p);
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('div'); b.id = 'nb-' + p; host.prepend(b); }
+    b.style.cssText = 'background:linear-gradient(135deg,#fff3d6,#ffe9a8);border:1px solid #f5a31a;border-radius:12px;padding:10px 12px;margin-bottom:12px;cursor:pointer;font-size:13px;';
+    b.innerHTML = '<b>📌 ' + ie(n.title) + '</b><div style="margin-top:3px;max-height:44px;overflow:hidden;">' + ie(n.text) + '</div>';
+    b.onclick = () => { const nb = document.querySelector('.nav-btn[onclick*="\'notice\'"]'); showPage('notice', nb); };
+  }
+  // কার্যবিবরণী
+  window.renderMins = async () => {
+    document.getElementById('mn-add').style.display = isAdm() ? '' : 'none';
+    const el = document.getElementById('mn-list'); el.innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    const rows = await loadCol('minutes','date'); if (!rows) { el.innerHTML = failBox(); return; }
+    window.__mins = rows;
+    el.innerHTML = rows.length ? rows.map(m => '<details style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;"><summary style="cursor:pointer;font-weight:700;">' + ie(m.title) + ' <span style="font-weight:400;font-size:12px;color:var(--muted);">' + ie(m.date||'') + '</span></summary>' + (m.attendees ? '<div style="font-size:13px;margin-top:8px;"><b>উপস্থিত:</b> ' + ie(m.attendees) + '</div>' : '') + '<div style="white-space:pre-wrap;font-size:14px;line-height:1.8;margin-top:8px;"><b>সিদ্ধান্ত:</b>\n' + ie(m.decisions) + '</div><div style="display:flex;gap:6px;margin-top:10px;"><button class="btn btn-sm btn-success" onclick="shareMin(\'' + m.id + '\')">💬 শেয়ার</button>' + (isAdm() ? '<button class="btn btn-sm btn-danger" onclick="delMin(\'' + m.id + '\')">🗑️</button>' : '') + '</div></details>').join('') : '<div class="empty"><h3>এখনো কোনো কার্যবিবরণী নেই</h3></div>';
+  };
+  window.shareMin = (id) => { const m = (window.__mins||[]).find(x => x.id === id); if (m) waShare('📝 আহবাব বিজনেস সোসাইটি, কার্যবিবরণী\n' + m.title + ' (' + (m.date||'') + ')\n' + (m.attendees ? 'উপস্থিত: ' + m.attendees + '\n' : '') + '\nসিদ্ধান্ত:\n' + m.decisions); };
+  window.openMin = () => { ['mn-title','mn-att','mn-dec'].forEach(k => document.getElementById(k).value = ''); document.getElementById('mn-date').value = dstr(); document.getElementById('modal-min').classList.add('open'); };
+  window.saveMin = async () => { const t = document.getElementById('mn-title').value.trim(), d = document.getElementById('mn-dec').value.trim(); if (!t || !d) return showToast('বিষয় আর সিদ্ধান্ত দিন!','error'); try { await addDoc(collection(db,'minutes'), { title: t, date: document.getElementById('mn-date').value, attendees: document.getElementById('mn-att').value.trim(), decisions: d, by: currentUser.email, ts: new Date().toISOString() }); closeModal('modal-min'); showToast('সংরক্ষিত ✅','success'); renderMins(); } catch(e) { showToast('সমস্যা: ' + (e.code||e.message),'error'); } };
+  window.delMin = async (id) => { if (!confirm('এই কার্যবিবরণী মুছবেন?')) return; try { await deleteDoc(doc(db,'minutes',id)); renderMins(); } catch(e) { showToast('মোছা যায়নি','error'); } };
+  // ভোট
+  window.renderPolls = async () => {
+    document.getElementById('pl-add').style.display = isAdm() ? '' : 'none';
+    const el = document.getElementById('pl-list'); el.innerHTML = '<div class="empty"><h3>লোড হচ্ছে...</h3></div>';
+    const polls = await loadCol('polls','ts'), votes = await loadCol('pollVotes','ts'); if (!polls || !votes) { el.innerHTML = failBox(); return; }
+    el.innerHTML = polls.length ? polls.map(pl => {
+      const vs = votes.filter(v => v.pollId === pl.id), mine = vs.find(v => v.uid === currentUser.uid), open = pl.status !== 'closed';
+      const opts = (pl.options||[]).map((o,i) => { const c = vs.filter(v => v.opt === i).length, pc = vs.length ? Math.round(100*c/vs.length) : 0, my = mine && mine.opt === i;
+        return '<div style="margin:8px 0;"><div style="display:flex;justify-content:space-between;font-size:14px;"><span>' + (my ? '✅ ' : '') + ie(o) + '</span><b>' + c + ' (' + pc + '%)</b></div><div style="height:10px;background:#e5eaf5;border-radius:6px;overflow:hidden;margin:3px 0;"><div style="height:100%;width:' + pc + '%;background:linear-gradient(90deg,#1b52c9,#f5a31a);"></div></div>' + (open ? '<button class="btn btn-sm ' + (my ? 'btn-success' : 'btn-outline') + '" onclick="votePoll(\'' + pl.id + '\',' + i + ')">' + (my ? 'আপনার ভোট' : 'এতে ভোট দিন') + '</button>' : '') + '</div>'; }).join('');
+      return '<div style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;"><div style="font-weight:700;font-size:15px;">' + ie(pl.question) + '</div><div style="font-size:12px;color:var(--muted);">' + (open ? '🟢 চলছে' : '🔒 বন্ধ') + ' · মোট ভোট ' + vs.length + ' / সদস্য ' + members.length + '</div>' + opts + (isAdm() ? '<div style="display:flex;gap:6px;margin-top:8px;"><button class="btn btn-sm btn-outline" onclick="togglePoll(\'' + pl.id + '\',' + (open ? 'true' : 'false') + ')">' + (open ? '🔒 বন্ধ করুন' : '🔓 আবার চালু') + '</button><button class="btn btn-sm btn-danger" onclick="delPoll(\'' + pl.id + '\')">🗑️</button></div>' : '') + '</div>';
+    }).join('') : '<div class="empty"><h3>কোনো ভোট নেই</h3></div>';
+  };
+  window.votePoll = async (pid, opt) => {
+    try { await setDoc(doc(db,'pollVotes', pid + '_' + currentUser.uid), { pollId: pid, uid: currentUser.uid, name: currentMemberData ? currentMemberData.name : currentUser.email, opt, ts: new Date().toISOString() }); showToast('ভোট গ্রহণ হয়েছে ✅','success'); renderPolls(); } catch(e) { showToast('ভোট হয়নি: ' + (e.code||e.message),'error'); }
+  };
+  window.openPoll = () => { document.getElementById('pl-q').value = ''; document.getElementById('pl-opts').value = ''; document.getElementById('modal-poll').classList.add('open'); };
+  window.savePoll = async () => {
+    const q = document.getElementById('pl-q').value.trim(), opts = document.getElementById('pl-opts').value.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!q || opts.length < 2) return showToast('প্রশ্ন আর কমপক্ষে ২টা অপশন দিন!','error');
+    try { await addDoc(collection(db,'polls'), { question: q, options: opts, status: 'open', by: currentUser.email, ts: new Date().toISOString() }); closeModal('modal-poll'); showToast('ভোট চালু হয়েছে ✅','success'); renderPolls(); } catch(e) { showToast('সমস্যা: ' + (e.code||e.message),'error'); }
+  };
+  window.togglePoll = async (id, close) => { try { await updateDoc(doc(db,'polls',id), { status: close ? 'closed' : 'open' }); renderPolls(); } catch(e) { showToast('সমস্যা','error'); } };
+  window.delPoll = async (id) => { if (!confirm('এই ভোট মুছবেন?')) return; try { await deleteDoc(doc(db,'polls',id)); renderPolls(); } catch(e) { showToast('মোছা যায়নি','error'); } };
 
   window.closeModal = (id)=>document.getElementById(id).classList.remove('open');
 
