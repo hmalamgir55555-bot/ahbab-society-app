@@ -1133,7 +1133,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail, updatePassword, GoogleAuthProvider, signInWithRedirect, getRedirectResult } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
-  import { getFirestore, collection, addDoc as _addDoc, getDocs, deleteDoc as _deleteDoc, doc, query, orderBy, setDoc as _setDoc, getDoc, updateDoc as _updateDoc, where } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+  import { getFirestore, collection, addDoc as _addDoc, getDocs, deleteDoc as _deleteDoc, doc, query, orderBy, setDoc as _setDoc, getDoc, updateDoc as _updateDoc, where, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyAgUOo-OmXU5LXP32ECkNOTF7zybG0fwqI",
@@ -1491,7 +1491,7 @@
     if (p==='notice') renderNotices();
     if (p==='minutes') renderMins();
     if (p==='polls') renderPolls();
-    if (p==='meet') renderMeet();
+    if (p==='meet') renderMeet(); else stopMeetSub();
     if (p==='dashboard' || p==='my-profile') showBanner(p);
     if (p==='div') initDiv();
     if (p==='report') initReport();
@@ -2589,60 +2589,85 @@
     } catch(e) { showToast('পড়া যায়নি: ' + e.message,'error'); }
     b.disabled = false; b.textContent = '🤖 ছবি থেকে টাকা ও TrxID পড়ুন';
   };
-  // ----- অডিও মিটিং -----
-  const MEET_CH = 'ahbab-main', AGORA_JS = 'https://download.agora.io/sdk/release/AgoraRTC_N-4.24.5.js';
-  const meet = { client: null, track: null, joined: false, muted: false, uid: 0, timer: null, beat: null, speaking: new Set(), roster: [] };
-  const loadScript = src => new Promise((ok, no) => { if (window.AgoraRTC) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Agora লোড হয়নি')); document.head.appendChild(s); });
-  function paintRoster() {
-    const el = document.getElementById('meet-roster'); if (!el) return;
-    const live = meet.roster.filter(r => Date.now() - new Date(r.ts).getTime() < 90000);
-    el.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">🎧 এখন আছেন (' + live.length + ')</div>' + (live.length ? live.map(r => '<div style="display:flex;align-items:center;gap:8px;background:#fff;border:1px solid ' + (meet.speaking.has(r.agoraUid) ? '#16a34a' : 'var(--border)') + ';border-radius:10px;padding:8px 10px;margin-bottom:6px;">' + (meet.speaking.has(r.agoraUid) ? '🟢' : '⚪') + ' <b>' + ie(r.name) + '</b></div>').join('') : '<div style="font-size:13px;color:var(--muted);">কেউ নেই</div>');
-  }
-  async function pollMeet() {
-    try {
-      const sn = await getDocs(collection(db,'meetRoster')); meet.roster = sn.docs.map(d => d.data());
-      const st = await getDoc(doc(db,'settings','meeting')); if (meet.joined && !(st.exists() && st.data().live)) { showToast('অ্যাডমিন মিটিং শেষ করেছে','success'); await leaveMeet(); renderMeet(); return; }
-      paintRoster();
-    } catch(e) {}
-  }
-  window.renderMeet = async () => {
-    const stEl = document.getElementById('meet-status'), ctrl = document.getElementById('meet-ctrl');
-    let live = false; try { const st = await getDoc(doc(db,'settings','meeting')); live = st.exists() && st.data().live; } catch(e) {}
-    stEl.innerHTML = '<div style="background:' + (live ? '#dcfce7' : '#f1f5f9') + ';border-radius:12px;padding:14px;text-align:center;font-weight:700;">' + (live ? '🟢 মিটিং চলছে' : '⚪ এখন কোনো মিটিং চলছে না') + '</div>';
+  // ----- ভয়েস রুম (ইমো ভয়েস ক্লাবের মতো): মঞ্চ, শ্রোতা, হাত তোলা -----
+  const MEET_CH = 'ahbab-main', AGORA_JS = 'https://download.agora.io/sdk/release/AgoraRTC_N-4.24.5.js', MAX_STAGE = 8;
+  const meet = { client: null, track: null, joined: false, speakingNow: false, muted: false, beat: null, speaking: new Set(), roster: [], live: false, unsubR: null, unsubS: null, busy: false };
+  const loadScript = src => new Promise((ok, no) => { if (window.AgoraRTC) return ok(); const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error('Agora লোড হয়নি')); document.head.appendChild(sc); });
+  const liveRoster = () => meet.roster.filter(r => Date.now() - new Date(r.ts).getTime() < 240000);
+  const stageOf = lr => lr.filter(r => r.role === 'host' || r.role === 'speaker');
+  const avColors = ['#1b52c9','#e53935','#16a34a','#f5a31a','#8e24aa','#00897b'];
+  const rav = (r, big) => { const sp = meet.speaking.has(r.agoraUid), sz = big ? 64 : 40; return '<div style="width:' + sz + 'px;height:' + sz + 'px;border-radius:50%;background:' + avColors[(r.name||'').length % 6] + ';color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:' + (big ? 24 : 16) + 'px;margin:0 auto;border:3px solid ' + (sp ? '#16a34a' : '#fff') + ';box-shadow:0 0 0 ' + (sp ? '4px #bbf7d0' : '2px #e5eaf5') + ';">' + ie((r.name||'?').trim()[0] || '?') + '</div>'; };
+  window.paintMeet = () => {
+    const stEl = document.getElementById('meet-status'), ctrl = document.getElementById('meet-ctrl'), box = document.getElementById('meet-roster'); if (!stEl) return;
+    const live = meet.live, lr = liveRoster(), stage = stageOf(lr), lis = lr.filter(r => r.role === 'listener'), me = lr.find(r => r.uid === (currentUser||{}).uid), adm = isAdm();
+    stEl.innerHTML = '<div style="background:linear-gradient(135deg,' + (live ? '#0b2a6b,#1b52c9' : '#64748b,#94a3b8') + ');color:#fff;border-radius:16px;padding:14px;text-align:center;"><div style="font-size:12px;opacity:.85;">আহবাব ভয়েস রুম</div><div style="font-weight:700;font-size:16px;">' + (live ? '🟢 রুম চালু · ' + lr.length + ' জন আছেন' : '⚪ রুম বন্ধ') + '</div></div>';
     let h = '';
-    if (!meet.joined) { if (isAdm() && !live) h += '<button class="btn btn-primary" onclick="meetStart()">▶️ মিটিং শুরু করুন</button> '; if (live) h += '<button class="btn btn-success" onclick="joinMeet()">🎧 মিটিংয়ে যোগ দিন</button> '; }
-    else h += '<button class="btn ' + (meet.muted ? 'btn-danger' : 'btn-success') + '" onclick="meetMute()">' + (meet.muted ? '🔇 মাইক বন্ধ (চালু করুন)' : '🎙️ মাইক চালু (বন্ধ করুন)') + '</button> <button class="btn btn-outline" onclick="leaveMeet().then(renderMeet)">🚪 ছেড়ে যান</button> ';
-    if (isAdm() && live) h += '<button class="btn btn-danger btn-sm" onclick="meetEnd()">⏹ মিটিং শেষ</button>';
+    if (!meet.joined) { if (adm && !live) h += '<button class="btn btn-primary" onclick="meetStart()">▶️ রুম খুলুন</button> '; if (live) h += '<button class="btn btn-success" onclick="joinMeet()">🎧 রুমে ঢুকুন</button> '; }
+    else {
+      if (meet.speakingNow) h += '<button class="btn ' + (meet.muted || (me && me.hostMuted) ? 'btn-danger' : 'btn-success') + '" onclick="meetMute()">' + (me && me.hostMuted ? '🔇 অ্যাডমিন মাইক বন্ধ করেছে' : meet.muted ? '🔇 মাইক বন্ধ, চালু করুন' : '🎙️ মাইক চালু, বন্ধ করুন') + '</button> ';
+      else h += '<button class="btn ' + (me && me.hand ? 'btn-outline' : 'btn-primary') + '" onclick="meetHand(' + (me && me.hand ? 'false' : 'true') + ')">' + (me && me.hand ? '✋ হাত নামান' : '✋ কথা বলতে হাত তুলুন') + '</button> ';
+      h += '<button class="btn btn-outline" onclick="leaveMeet().then(paintMeet)">🚪 ছেড়ে যান</button> ';
+    }
+    if (adm && live) h += '<button class="btn btn-danger btn-sm" onclick="meetEnd()">⏹ রুম বন্ধ</button>';
     ctrl.innerHTML = h;
-    await pollMeet(); paintRoster();
-    try { const sn = await getDocs(collection(db,'meetLogs')); const logs = sn.docs.map(d => d.data()).sort((a,b) => String(b.date).localeCompare(String(a.date))).slice(0,5); document.getElementById('meet-logs').innerHTML = logs.length ? '<div style="font-weight:700;margin-bottom:6px;">📋 সাম্প্রতিক উপস্থিতি</div>' + logs.map(l => { const n = Object.values(l.att||{}); return '<details style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:6px;"><summary style="cursor:pointer;">' + ie(l.date) + ' · ' + n.length + ' জন</summary><div style="font-size:13px;margin-top:6px;">' + n.map(ie).join(', ') + '</div></details>'; }).join('') : ''; } catch(e) {}
+    const bt = (k, u, t) => '<button class="btn btn-sm btn-outline" style="padding:2px 7px;margin:1px;" onclick="meetAct(\'' + k + '\',\'' + u + '\')">' + t + '</button>';
+    box.innerHTML = '<div style="font-weight:700;margin:8px 0;">🎤 মঞ্চে (' + stage.length + '/' + MAX_STAGE + ')</div><div style="display:flex;flex-wrap:wrap;background:#fff;border:1px solid var(--border);border-radius:14px;padding:8px;">' + (stage.map(r => '<div style="text-align:center;width:25%;min-width:80px;padding:6px 2px;">' + rav(r, true) + '<div style="font-size:12px;margin-top:4px;word-break:break-word;">' + (r.role === 'host' ? '👑 ' : '') + ie(r.name) + '</div><div style="font-size:14px;">' + (r.hostMuted ? '🔇' : '🎙️') + '</div>' + (adm && r.role === 'speaker' ? bt('mute', r.uid, r.hostMuted ? '🔊' : '🔇') + bt('demote', r.uid, '⬇️') + bt('kick', r.uid, '🚪') : '') + '</div>').join('') || '<span style="font-size:13px;color:var(--muted);padding:10px;">মঞ্চে কেউ নেই</span>') + '</div>'
+      + '<div style="font-weight:700;margin:12px 0 8px;">🎧 শ্রোতা (' + lis.length + ')</div><div style="display:flex;flex-wrap:wrap;gap:8px;">' + (lis.map(r => '<div style="background:#fff;border:1px solid ' + (r.hand ? '#f5a31a' : 'var(--border)') + ';border-radius:12px;padding:6px 8px;text-align:center;width:30%;min-width:96px;">' + rav(r, false) + '<div style="font-size:12px;margin-top:3px;word-break:break-word;">' + ie(r.name) + (r.hand ? ' ✋' : '') + '</div>' + (adm ? (r.hand ? bt('up', r.uid, '🎤 মঞ্চে') : '') + bt('kick', r.uid, '✖') : '') + '</div>').join('') || '<span style="font-size:13px;color:var(--muted);">কেউ নেই</span>') + '</div>';
   };
-  window.meetStart = async () => { try { await setDoc(doc(db,'settings','meeting'), { live: true, channel: MEET_CH, by: currentUser.email, ts: new Date().toISOString() }); showToast('মিটিং শুরু হয়েছে ✅','success'); renderMeet(); } catch(e) { showToast('সমস্যা: ' + (e.code||e.message),'error'); } };
-  window.meetEnd = async () => { if (!confirm('মিটিং শেষ করবেন? সবাই বেরিয়ে যাবে।')) return; try { await leaveMeet(); await setDoc(doc(db,'settings','meeting'), { live: false, ts: new Date().toISOString() }); renderMeet(); } catch(e) { showToast('সমস্যা','error'); } };
+  async function syncRole() {
+    if (!meet.joined || meet.busy) return; const me = meet.roster.find(r => r.uid === currentUser.uid); if (!me) return; meet.busy = true;
+    try {
+      if (me.kicked) { showToast('আপনাকে রুম থেকে সরানো হয়েছে','error'); await leaveMeet(); paintMeet(); return; }
+      const want = me.role === 'host' || me.role === 'speaker';
+      if (want && !meet.speakingNow) { await meet.client.setClientRole('host'); meet.track = await AgoraRTC.createMicrophoneAudioTrack(); await meet.client.publish([meet.track]); meet.speakingNow = true; showToast('আপনি এখন মঞ্চে 🎤','success'); }
+      else if (!want && meet.speakingNow) { try { await meet.client.unpublish(); } catch(e) {} if (meet.track) meet.track.close(); meet.track = null; await meet.client.setClientRole('audience'); meet.speakingNow = false; meet.muted = false; }
+      if (meet.speakingNow && meet.track) await meet.track.setMuted(!!me.hostMuted || meet.muted);
+    } catch(e) { console.error(e); showToast('মাইক চালু হয়নি: ' + (e.message||e.name) + ' (অনুমতি দিন)','error'); } finally { meet.busy = false; paintMeet(); }
+  }
+  function startMeetSub() {
+    if (!meet.unsubR) meet.unsubR = onSnapshot(collection(db,'meetRoster'), sn => { meet.roster = sn.docs.map(d => d.data()); paintMeet(); syncRole(); }, () => {});
+    if (!meet.unsubS) meet.unsubS = onSnapshot(doc(db,'settings','meeting'), d => { meet.live = d.exists() && !!d.data().live; if (meet.joined && !meet.live) { showToast('অ্যাডমিন রুম বন্ধ করেছে','success'); leaveMeet().then(paintMeet); } else paintMeet(); }, () => {});
+  }
+  function stopMeetSub() { if (meet.joined) return; if (meet.unsubR) { meet.unsubR(); meet.unsubR = null; } if (meet.unsubS) { meet.unsubS(); meet.unsubS = null; } }
+  window.renderMeet = async () => {
+    startMeetSub(); paintMeet();
+    try { const sn = await getDocs(collection(db,'meetLogs')); const logs = sn.docs.map(d => d.data()).sort((a,b) => String(b.date).localeCompare(String(a.date))).slice(0,5); document.getElementById('meet-logs').innerHTML = logs.length ? '<div style="font-weight:700;margin:14px 0 6px;">📋 সাম্প্রতিক উপস্থিতি</div>' + logs.map(l => { const n = Object.values(l.att||{}); return '<details style="background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:6px;"><summary style="cursor:pointer;">' + ie(l.date) + ' · ' + n.length + ' জন</summary><div style="font-size:13px;margin-top:6px;">' + n.map(ie).join(', ') + '</div></details>'; }).join('') : ''; } catch(e) {}
+  };
+  window.meetStart = async () => { try { await setDoc(doc(db,'settings','meeting'), { live: true, channel: MEET_CH, by: currentUser.email, ts: new Date().toISOString() }); showToast('রুম খোলা হয়েছে ✅','success'); } catch(e) { showToast('সমস্যা: ' + (e.code||e.message),'error'); } };
+  window.meetEnd = async () => { if (!confirm('রুম বন্ধ করবেন? সবাই বেরিয়ে যাবে।')) return; try { await setDoc(doc(db,'settings','meeting'), { live: false, ts: new Date().toISOString() }); await leaveMeet(); paintMeet(); } catch(e) { showToast('সমস্যা','error'); } };
   window.joinMeet = async () => {
     try {
-      showToast('যুক্ত হচ্ছে...','success'); await loadScript(AGORA_JS);
+      showToast('ঢুকছে...','success'); await loadScript(AGORA_JS);
       const cfg = await authFetch('/api/agora', { channel: MEET_CH });
-      meet.client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
-      meet.client.on('user-published', async (user, mt) => { await meet.client.subscribe(user, mt); if (mt === 'audio') user.audioTrack.play(); });
-      meet.client.enableAudioVolumeIndicator();
-      meet.client.on('volume-indicator', v => { meet.speaking = new Set(v.filter(x => x.level > 5).map(x => x.uid)); paintRoster(); });
-      await meet.client.join(cfg.appId, cfg.channel, cfg.token || null, cfg.uid);
-      meet.track = await AgoraRTC.createMicrophoneAudioTrack(); await meet.client.publish([meet.track]);
-      meet.joined = true; meet.muted = false; meet.uid = cfg.uid;
-      const nm = currentMemberData ? currentMemberData.name : currentUser.email, beat = () => setDoc(doc(db,'meetRoster',currentUser.uid), { name: nm, agoraUid: cfg.uid, ts: new Date().toISOString() });
-      await beat(); const day = new Date().toISOString().slice(0,10);
-      await setDoc(doc(db,'meetLogs',day), { date: day, att: { [currentUser.uid]: nm } }, { merge: true });
-      meet.beat = setInterval(beat, 30000); meet.timer = setInterval(pollMeet, 6000);
-      renderMeet();
-    } catch(e) { console.error(e); showToast('যোগ দেওয়া যায়নি: ' + (e.message||e.code) + (/Permission|NotAllowed/i.test(String(e.message||e.name)) ? ' (মাইকের অনুমতি দিন)' : ''),'error'); await leaveMeet(); }
+      const c = meet.client = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' }); await c.setClientRole('audience');
+      c.on('user-published', async (user, mt) => { await c.subscribe(user, mt); if (mt === 'audio') user.audioTrack.play(); });
+      c.enableAudioVolumeIndicator(); c.on('volume-indicator', v => { meet.speaking = new Set(v.filter(x => x.level > 5).map(x => x.uid)); paintMeet(); });
+      await c.join(cfg.appId, cfg.channel, cfg.token || null, cfg.uid);
+      meet.joined = true; meet.muted = false; meet.speakingNow = false;
+      const nm = currentMemberData ? currentMemberData.name : currentUser.email, ref = doc(db,'meetRoster',currentUser.uid);
+      try { await deleteDoc(ref); } catch(e) {}
+      await setDoc(ref, { uid: currentUser.uid, name: nm, agoraUid: cfg.uid, role: isAdm() ? 'host' : 'listener', hand: false, hostMuted: false, kicked: false, ts: new Date().toISOString() });
+      const day = new Date().toISOString().slice(0,10); await setDoc(doc(db,'meetLogs',day), { date: day, att: { [currentUser.uid]: nm } }, { merge: true });
+      meet.beat = setInterval(() => setDoc(ref, { ts: new Date().toISOString() }, { merge: true }).catch(() => {}), 90000);
+      startMeetSub(); paintMeet();
+    } catch(e) { console.error(e); showToast('ঢোকা যায়নি: ' + (e.message||e.code),'error'); await leaveMeet(); paintMeet(); }
   };
-  window.meetMute = async () => { if (!meet.track) return; meet.muted = !meet.muted; await meet.track.setMuted(meet.muted); renderMeet(); };
+  window.meetMute = async () => { meet.muted = !meet.muted; await syncRole(); };
+  window.meetHand = async (v) => { try { await setDoc(doc(db,'meetRoster',currentUser.uid), { hand: v }, { merge: true }); } catch(e) { showToast('সমস্যা','error'); } };
+  window.meetAct = async (k, uid) => {
+    const ref = doc(db,'meetRoster',uid), r = meet.roster.find(x => x.uid === uid) || {};
+    try {
+      if (k === 'up') { if (stageOf(liveRoster()).length >= MAX_STAGE) return showToast('মঞ্চ ভরে গেছে (সর্বোচ্চ ' + MAX_STAGE + ' জন)','error'); await setDoc(ref, { role: 'speaker', hand: false, hostMuted: false }, { merge: true }); }
+      else if (k === 'demote') await setDoc(ref, { role: 'listener', hand: false }, { merge: true });
+      else if (k === 'mute') await setDoc(ref, { hostMuted: !r.hostMuted }, { merge: true });
+      else if (k === 'kick') { if (!confirm('এঁকে রুম থেকে সরাবেন?')) return; await setDoc(ref, { kicked: true }, { merge: true }); }
+    } catch(e) { showToast('সমস্যা: ' + (e.code||e.message),'error'); }
+  };
   window.leaveMeet = async () => {
-    clearInterval(meet.timer); clearInterval(meet.beat);
+    clearInterval(meet.beat);
     try { if (meet.track) { meet.track.stop(); meet.track.close(); } if (meet.client) await meet.client.leave(); } catch(e) {}
     try { if (meet.joined) await deleteDoc(doc(db,'meetRoster',currentUser.uid)); } catch(e) {}
-    meet.client = null; meet.track = null; meet.joined = false;
+    meet.client = null; meet.track = null; meet.joined = false; meet.speakingNow = false;
   };
 
   window.closeModal = (id)=>document.getElementById(id).classList.remove('open');
